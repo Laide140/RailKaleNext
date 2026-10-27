@@ -37,10 +37,120 @@ const V3_PATH = {
 	mapLine: 'mapLine',
 	getTrains: 'getTrains'
 }
-const RAILGO_BASE = 'https://rg-api.zenglingkun.cn/api/v2'
+// RailGo 分域部署：主接口、V1 数据、动车组各用不同域名
+const RAILGO_BASE = 'https://rg-api.zenglingkun.cn'
+const RAILGO_DATA_BASE = 'https://data.railgo.zenglingkun.cn'
+const RAILGO_EMU_BASE = 'https://emu.railgo.zenglingkun.cn'
 
-// RailGo 支持的端点集合（其余端点自动回退到新源）
-const RAILGO_SUPPORTED = ['getStationBigScreen', 'getExit', 'mapLine']
+/**
+ * RailGo 端点映射表：铁路万花筒端点 → RailGo 端点
+ *
+ * 每项字段：
+ *   host    RailGo 域名（RailGo 按服务分域部署，必须逐个指定）
+ *   path    RailGo 路径
+ *   params  { 本地参数名: RailGo 参数名 }
+ *   defaults 固定附加参数（如车站大屏必传 ver=3）
+ *
+ * 未登记的端点自动回退到「新」数据源（设置页选 RailGo 时部分功能不可用）。
+ */
+const RAILGO_MAP = {
+	// ── 主域 rg-api.zenglingkun.cn ──────────────────────────────
+	// 功能：车站大屏            万花筒 getStationBigScreen → RailGo /api/v2/getStationBigScreen
+	getStationBigScreen: {
+		host: RAILGO_BASE,
+		path: '/api/v2/getStationBigScreen',
+		params: { stationTelecode: 'stationTelecode' },
+		defaults: { ver: 3 }
+	},
+	// 功能：检票口/停台/出站口    万花筒 getExit → RailGo /api/v2/getExit
+	getExit: {
+		host: RAILGO_BASE,
+		path: '/api/v2/getExit',
+		params: { trainNum: 'trainNum', stationTelecode: 'stationTelecode' }
+	},
+	// 功能：列车运行线路点       万花筒 mapLine → RailGo /api/v2/mapLine
+	mapLine: {
+		host: RAILGO_BASE,
+		path: '/api/v2/mapLine',
+		params: { train: 'train' }
+	},
+	// 功能：车次主数据（含路局/车型/时刻表） 万花筒 getTrainTimeTable → RailGo /api/v2/getTrainMain
+	getTrainMain: {
+		host: RAILGO_BASE,
+		path: '/api/v2/getTrainMain',
+		params: { train: 'trainNum', date: 'date' }
+	},
+	// 功能：车次正晚点           万花筒（暂无对应页）→ RailGo /api/v2/getTrainDelayAll
+	getTrainDelayAll: {
+		host: RAILGO_BASE,
+		path: '/api/v2/getTrainDelayAll',
+		params: { trainNum: 'trainNum', date: 'date' }
+	},
+	// 功能：列车车厢图           万花筒 getCoachPic → RailGo /api/v2/getCoachPic
+	getCoachPic: {
+		host: RAILGO_BASE,
+		path: '/api/v2/getCoachPic',
+		params: { train: 'train' }
+	},
+
+	// ── V1 数据域 data.railgo.zenglingkun.cn ──────────────────
+	// 功能：车次查询             万花筒 getTrainInfo → RailGo /api/train/query
+	trainQuery: {
+		host: RAILGO_DATA_BASE,
+		path: '/api/train/query',
+		params: { train: 'train' }
+	},
+	// 功能：站到站车次查询       万花筒 getTrains → RailGo /api/train/sts_query
+	stsQuery: {
+		host: RAILGO_DATA_BASE,
+		path: '/api/train/sts_query',
+		params: { from: 'from', to: 'to', date: 'date' }
+	},
+	// 功能：车次预选词           万花筒（暂无对应页）→ RailGo /api/train/preselect
+	trainPreselect: {
+		host: RAILGO_DATA_BASE,
+		path: '/api/train/preselect',
+		params: { keyword: 'keyword' }
+	},
+	// 功能：车站查询             万花筒 getStationCode → RailGo /api/station/query
+	stationQuery: {
+		host: RAILGO_DATA_BASE,
+		path: '/api/station/query',
+		params: { telecode: 'telecode' }
+	},
+	// 功能：车站预选词           万花筒（暂无对应页）→ RailGo /api/station/preselect
+	stationPreselect: {
+		host: RAILGO_DATA_BASE,
+		path: '/api/station/preselect',
+		params: { keyword: 'keyword' }
+	},
+	// 功能：随机车次             万花筒（暂无对应页）→ RailGo /api/lucky
+	lucky: {
+		host: RAILGO_DATA_BASE,
+		path: '/api/lucky',
+		params: {}
+	},
+
+	// ── 动车组域 emu.railgo.zenglingkun.cn ────────────────────
+	// 功能：动车组运用           万花筒 getTrainData → RailGo /api/query
+	emuQuery: {
+		host: RAILGO_EMU_BASE,
+		path: '/api/query',
+		params: { keyword: 'keyword' }
+	},
+	// 功能：配属预查询           万花筒（暂无对应页）→ RailGo /api/car/query
+	carQuery: {
+		host: RAILGO_EMU_BASE,
+		path: '/api/car/query',
+		params: { keyword: 'keyword', keywordType: 'keywordType' }
+	},
+	// 功能：配属详细信息         万花筒（暂无对应页）→ RailGo /api/car/info
+	carInfo: {
+		host: RAILGO_EMU_BASE,
+		path: '/api/car/info',
+		params: { id: 'id' }
+	}
+}
 
 /**
  * 当前源的基础地址（供需要拼接自定义路径的场景使用）
@@ -67,8 +177,8 @@ export function currentSource() {
  */
 export function resolveBase(endpoint) {
 	const src = currentSource()
-	if (src === 'railgo' && RAILGO_SUPPORTED.indexOf(endpoint) >= 0) {
-		return { base: RAILGO_BASE, source: 'railgo' }
+	if (src === 'railgo' && RAILGO_MAP[endpoint]) {
+		return { base: RAILGO_MAP[endpoint].host, source: 'railgo' }
 	}
 	if (src === 'old') {
 		return { base: OLD_BASE, source: 'old' }
@@ -96,19 +206,42 @@ export function endpointHref(endpoint) {
  * @returns {string} 完整 url
  */
 function endpointUrl(endpoint, r) {
+	// RailGo：按映射表取路径
+	if (r.source === 'railgo') {
+		const m = RAILGO_MAP[endpoint]
+		return r.base + (m ? m.path : '/' + endpoint)
+	}
 	// v3：短名、不带 .php 与尾斜杠
 	if (r.source === 'next') {
 		return r.base + '/' + V3_PATH[endpoint]
 	}
-	// 旧源：v2 风格的部分端点需要尾斜杠（避免 301）；RailGo 不能带尾斜杠
+	// 旧源：v2 风格的部分端点需要尾斜杠（避免 301）
 	const slashed = ['getStationBigScreen', 'getExit', 'mapLine', 'getStationArea', 'getLineTrains', 'getStationInfo', 'getStationSaleTimeInfo']
-	if (r.source === 'railgo') {
-		return r.base + '/' + endpoint
-	}
 	if (slashed.indexOf(endpoint) >= 0) {
 		return r.base + '/' + endpoint + '/'
 	}
 	return r.base + '/' + endpoint
+}
+
+/**
+ * 按映射表改写参数名（RailGo 的参数名与自有接口不完全一致）
+ * @param {string} endpoint
+ * @param {Object} data 本地参数
+ * @param {'next'|'next-v2'|'old'|'railgo'} source
+ * @returns {Object} 实际下发的参数
+ */
+function mapParams(endpoint, data, source) {
+	if (source !== 'railgo') return data
+	const m = RAILGO_MAP[endpoint]
+	if (!m || !m.params) return data
+	const out = Object.assign({}, m.defaults || {})
+	for (const key of Object.keys(data)) {
+		const target = m.params[key] || key
+		const v = data[key]
+		if (v === undefined || v === null || v === '') continue
+		out[target] = v
+	}
+	return out
 }
 
 /**
@@ -141,7 +274,7 @@ async function request(url, options = {}) {
  */
 function requestEndpoint(endpoint, data = {}, opts = {}) {
 	const r = resolveBase(endpoint)
-	return request(endpointUrl(endpoint, r), { data, timeout: opts.timeout })
+	return request(endpointUrl(endpoint, r), { data: mapParams(endpoint, data, r.source), timeout: opts.timeout })
 }
 
 /**
@@ -964,6 +1097,7 @@ export function getBaiduTtsUrl(text, speed = 5) {
 export default {
 	currentSource,
 	resolveBase,
+	RAILGO_MAP,
 	getApiBase,
 	getStationCode,
 	getTrains,
