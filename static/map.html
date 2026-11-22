@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>地图</title>
+<style>
+	html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
+	#map { width: 100%; height: 100%; }
+	.tip {
+		position: absolute; left: 10px; bottom: 10px; z-index: 10;
+		background: rgba(255,255,255,.92); color: #333;
+		font: 12px/1.5 -apple-system, "PingFang SC", sans-serif;
+		padding: 5px 10px; border-radius: 8px;
+		box-shadow: 0 2px 8px rgba(0,0,0,.12);
+		display: none;
+	}
+	.tip.show { display: block; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="tip" id="tip"></div>
+<script>
+/**
+ * 车站 / 列车地图
+ *
+ * 参数：
+ *   key      高德 JS API key
+ *   sec      高德 JS API 安全密钥
+ *   lng/lat  中心点
+ *   zoom     初始缩放级别，默认 16
+ *   title    标注标题（站点名 / 车次）
+ *   mode     'station' | 'train'
+ *   points   train 模式下的轨迹点，JSON：[{lng,lat,t}]，t 为时间文案
+ */
+(function () {
+	var q = {}
+	location.search.replace(/^\?/, '').split('&').forEach(function (kv) {
+		if (!kv) return
+		var i = kv.indexOf('=')
+		var k = i >= 0 ? kv.slice(0, i) : kv
+		var v = i >= 0 ? kv.slice(i + 1) : ''
+		try { q[decodeURIComponent(k)] = decodeURIComponent(v) } catch (e) { q[k] = v }
+	})
+
+	var lng = parseFloat(q.lng)
+	var lat = parseFloat(q.lat)
+	var zoom = parseInt(q.zoom, 10) || 16
+	var mode = q.mode || 'station'
+	var title = q.title || ''
+
+	// 安全密钥必须在 load 之前设置
+	if (q.sec) window._AMapSecurityConfig = { securityJsCode: q.sec }
+
+	var s = document.createElement('script')
+	s.src = 'https://webapi.amap.com/maps?v=2.0&key=' + encodeURIComponent(q.key || '')
+	s.onload = init
+	s.onerror = function () { tip('地图脚本加载失败') }
+	document.head.appendChild(s)
+
+	function tip(t) {
+		var el = document.getElementById('tip')
+		el.textContent = t
+		el.className = 'tip show'
+		setTimeout(function () { el.className = 'tip' }, 3000)
+	}
+
+	function init() {
+		if (!window.AMap) { tip('高德地图未就绪'); return }
+		if (isNaN(lng) || isNaN(lat)) { tip('缺少坐标'); return }
+
+		var map = new AMap.Map('map', {
+			center: [lng, lat],
+			zoom: zoom,
+			// 禁掉页面滚动，避免与外层 App 的滚动冲突；双指/滚轮缩放保持开启
+			scrollWheel: true,
+			doubleClickZoom: true,
+			dragEnable: true,
+			zoomEnable: true
+		})
+		window.__map = map
+
+		if (mode === 'train') {
+			drawTrain(map)
+		} else {
+			drawStation(map)
+		}
+	}
+
+	/** 车站：单点标注 */
+	function drawStation(map) {
+		var marker = new AMap.Marker({
+			position: [lng, lat],
+			title: title,
+			map: map
+		})
+		var info = new AMap.InfoWindow({
+			content: '<div style="padding:4px 8px;font:13px/1.6 sans-serif">' + escapeHtml(title) + '</div>',
+			offset: new AMap.Pixel(0, -32)
+		})
+		marker.on('click', function () { info.open(map, marker.getPosition()) })
+		// 自动缩放到能看清站名的层级
+		map.setZoomAndCenter(16, [lng, lat])
+	}
+
+	/** 列车：轨迹折线 + 当前位置 */
+	function drawTrain(map) {
+		var pts = []
+		try { pts = JSON.parse(q.points || '[]') } catch (e) { pts = [] }
+
+		if (!pts.length) {
+			// 没有轨迹点时只放当前位置
+			new AMap.Marker({ position: [lng, lat], title: title, map: map })
+			return
+		}
+
+		var path = pts.map(function (p) { return [p.lng, p.lat] })
+		new AMap.Polyline({
+			path: path,
+			strokeColor: '#3B7DD8',
+			strokeWeight: 5,
+			strokeOpacity: .85,
+			lineJoin: 'round',
+			map: map
+		})
+
+		// 起点、终点、当前位置
+		var first = pts[0]
+		var last = pts[pts.length - 1]
+		new AMap.Marker({ position: [first.lng, first.lat], title: '起点', map: map, offset: new AMap.Pixel(-6, -6) })
+		new AMap.Marker({ position: [last.lng, last.lat], title: '当前位置', map: map })
+
+		// 缩放到整条轨迹
+		map.setFitView(null, false, [40, 40, 40, 40])
+	}
+
+	function escapeHtml(s) {
+		return String(s == null ? '' : s)
+			.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+			.replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+	}
+})();
+</script>
+</body>
+</html>

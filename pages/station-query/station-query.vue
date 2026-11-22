@@ -369,23 +369,16 @@
 					<!-- 地址（灰字） -->
 					<text class="intro-address">{{ stationAddress || '暂无地址信息' }}</text>
 
-					<!-- 可缩放地图：用 movable-area 承载，支持双指/滚轮缩放 -->
-					<movable-area class="map-area" v-if="mapImgUrl" scale-area>
-						<movable-view
-							class="map-view"
-							direction="all"
-							:scale="true"
-							:scale-min="1"
-							:scale-max="5"
-							:scale-value="mapScale"
-							:x="mapX"
-							:y="mapY"
-							:out-of-bounds="true"
-							@scale="onMapScale"
-						>
-							<image class="intro-map" :src="mapImgUrl" mode="aspectFit"></image>
-						</movable-view>
-					</movable-area>
+					<!-- 实时地图：web-view 内嵌高德 JS API，可缩放拖动 -->
+					<amap-view
+						v-if="stationLng && stationLat"
+						:lng="stationLng"
+						:lat="stationLat"
+						:title="stationName"
+						mode="station"
+						:zoom="16"
+						height="200px"
+					/>
 
 					<!-- 站线信息 -->
 					<view class="area-info" v-if="areaLoaded">
@@ -431,7 +424,7 @@
 
 	import {
 		getStationByTelecode, getStationTrains, getStationBigScreen,
-		getStationInfo, getAmapStaticMap, getStationArea, getTrainTimeTable,
+		getStationInfo, getStationArea, getTrainTimeTable,
 		getStationEvaluate, putStationEvaluate, getRailLogStationReviews, BUREAU_CODES
 	} from '@/service/api.js'
 	import { getTelecode } from '@/common/station.js'
@@ -580,10 +573,6 @@
 				stationAddress: '',
 				stationLng: 0,
 				stationLat: 0,
-				mapImgUrl: '',
-				mapX: 0,
-				mapY: 0,
-				mapScale: 1,
 				areaLoaded: false,
 				areaPlatform: '--',
 				areaLine: '--',
@@ -694,13 +683,6 @@
 			},
 			sortLabel() {
 				return this.sort === 'asc' ? $t('station.sortAsc') : $t('station.sortDesc')
-			},
-			// 车站位置静态地图（带 marker）
-			staticMapUrl() {
-				if (!this.stationLng || !this.stationLat) return ''
-				const marker = `large,0xFF0000,A:${this.stationLng},${this.stationLat}`
-				return getAmapStaticMap('750*420', marker, null) +
-					`&location=${this.stationLng},${this.stationLat}&zoom=16`
 			}
 		},
 		onLoad(options) {
@@ -1113,10 +1095,6 @@
 					this.stationAddress = st.address || ''
 					this.stationLng = Number(st.lng) || 0
 					this.stationLat = Number(st.lat) || 0
-					this.mapImgUrl = this.staticMapUrl
-					this.mapX = 0
-					this.mapY = 0
-					this.mapScale = 1
 					// 站线与站场图：取站台规模
 					const area = await getStationArea(s.name)
 					const ad = (area && area.data) || {}
@@ -1134,9 +1112,6 @@
 			},
 
 			// 双指缩放：记录缩放倍率（不重置位置，允许拖出边界）
-			onMapScale(e) {
-				if (e && e.detail && e.detail.scale) this.mapScale = e.detail.scale
-			},
 
 			previewLayout() {
 				if (!this.layoutImg) return
@@ -1571,24 +1546,6 @@
 		color: #6B7280;
 		line-height: 1.6;
 		margin-bottom: 10px;
-	}
-	/* 可缩放地图容器 */
-	.map-area {
-		width: 100%;
-		height: 220px;
-		border-radius: 10px;
-		overflow: hidden;
-		background: #F3F5F8;
-		position: relative;
-	}
-	.map-view {
-		width: 100%;
-		height: 100%;
-	}
-	.intro-map {
-		width: 100%;
-		height: 100%;
-		display: block;
 	}
 
 	/* 站线信息 */

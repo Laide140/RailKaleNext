@@ -65,7 +65,16 @@
 					<text>经度: {{ lngFormatted }}</text>
 					<text>纬度: {{ latFormatted }}</text>
 				</view>
-				<image class="map-image" :src="mapImage" mode="widthFix" v-if="mapImage"></image>
+				<!-- 实时地图：支持双指缩放与拖动 -->
+				<amap-view
+					v-if="mapLng && mapLat"
+					:lng="mapLng"
+					:lat="mapLat"
+					:title="train"
+					mode="train"
+					:zoom="13"
+					height="240px"
+				/>
 			</view>
 
 			<view class="loading-mini" v-if="polling && !loading">
@@ -93,7 +102,6 @@
 
 	import { getTrainLocate, getTrainSetOfTrain, todayStr } from '@/service/api.js'
 	import { askRelayTrain } from '@/common/train-relay.js'
-	import { getKey } from '@/common/keys.js'
 
 	export default {
 		data() {
@@ -148,14 +156,17 @@
 				var lat = this.data.position.gcj02_lat || this.data.position.lat
 				return lat ? lat.toFixed(4) : ''
 			},
-			mapImage() {
-				if (!this.data || !this.data.position) return ''
-				var pos = this.data.position
-				var lng = pos.gcj02_lng || pos.lng
-				var lat = pos.gcj02_lat || pos.lat
-				if (!lng || !lat) return ''
-				var marker = encodeURIComponent('large,0xDD3333,T:' + lng + ',' + lat)
-				return 'https://restapi.amap.com/v3/staticmap?location=' + lng + ',' + lat + '&zoom=16&size=600*300&markers=' + marker + '&key=' + getKey('amap')
+			/** 列车当前位置：经度 */
+			mapLng() {
+				if (!this.data || !this.data.position) return 0
+				const pos = this.data.position
+				return Number(pos.gcj02_lng || pos.lng) || 0
+			},
+			/** 列车当前位置：纬度 */
+			mapLat() {
+				if (!this.data || !this.data.position) return 0
+				const pos = this.data.position
+				return Number(pos.gcj02_lat || pos.lat) || 0
 			}
 		},
 		onUnload() {
@@ -288,7 +299,6 @@
 	.coord-card { background: rgba(255,255,255,0.8); backdrop-filter: blur(20px); border-radius: 14px; padding: 24rpx 30rpx; margin-bottom: 20rpx; box-shadow: 0 2rpx 8rpx rgba(0,0,0,0.06); }
 	.coord-title { font-size: 26rpx; color: #333; font-weight: bold; display: block; margin-bottom: 12rpx; }
 	.coord-row { display: flex; justify-content: space-between; font-size: 24rpx; color: #666; margin-bottom: 16rpx; }
-	.map-image { width: 100%; border-radius: 12rpx; }
 
 	.loading-mini { display: flex; align-items: center; justify-content: center; gap: 10rpx; padding: 16rpx 0; color: #999; font-size: 24rpx; }
 	.mini-spinner { width: 24rpx; height: 24rpx; border: 3rpx solid #e0e0e0; border-top-color: #007aff; border-radius: 50%; animation: spin 1s linear infinite; }

@@ -27,6 +27,16 @@
 			</view>
 		</view>
 
+		<!-- 打票元数据：扫码导入的行程才有原始票码 -->
+		<view class="card" v-if="hasRawCode">
+			<text class="section-title">{{ $t('travelDetail.ticketMeta') }}</text>
+			<text class="meta-desc">{{ $t('travelDetail.ticketMetaDesc') }}</text>
+			<view class="act-btn" :class="{ disabled: rebuilding }" @tap="rebuildMeta">
+				<i class="fas" :class="rebuilding ? 'fa-spinner fa-spin' : 'fa-rotate'"></i>
+				<text class="act-text">{{ $t('travelTicket.rebuildMeta') }}</text>
+			</view>
+		</view>
+
 		<!-- 笔记 -->
 		<view class="card" v-if="item.note">
 			<text class="section-title">{{ $t('travel.note') }}</text>
@@ -56,7 +66,9 @@
 <script>
 	import { t as $t } from '@/common/i18n.js'
 
-	import { getTravel } from '@/common/travel.js'
+	import { getTravel, getTicketMeta, setTicketMeta, pickTicketMeta, updateTravel } from '@/common/travel.js'
+	import { parseTicketCode } from '@/common/ticket-code.js'
+	import { getName } from '@/common/station.js'
 	import { wgs84ToGcj02 } from '@/service/api.js'
 	import { getKey } from '@/common/keys.js'
 
@@ -66,10 +78,17 @@
 				travelId: '',
 				item: null,
 				mapReady: false,
-				map: null
+				map: null,
+				rebuilding: false   // 正在重建票面元数据
 			}
 		},
 		computed: {
+			/** 元数据里是否留有原始票码（扫码导入的行程才有） */
+			hasRawCode() {
+				if (!this.item) return false
+				const m = getTicketMeta(this.item.id) || {}
+				return /^\d{144}$/.test(String(m.raw || ''))
+			},
 			/** 轨迹点数量 */
 			trackCount() {
 				const g = (this.item && this.item.gps) || {}
@@ -113,6 +132,64 @@
 			}
 		},
 		methods: {
+			toast(text) {
+				const t = this.$refs && this.$refs.toast
+				if (t) return t.show(text)
+				uni.showToast({ title: String(text || ''), icon: 'none' })
+			},
+
+			/**
+			 * 重建票面元数据
+			 *
+			 * 用元数据里保存的原始票码重跑一遍解析，覆盖旧数据。
+			 * 解析规则修正后，旧版本导入的行程点一下即可更新，不必重新扫码。
+			 */
+			async rebuildMeta() {
+				if (!this.item || this.rebuilding) return
+				const old = getTicketMeta(this.item.id) || {}
+				const raw = String(old.raw || '')
+				if (!/^\d{144}$/.test(raw)) {
+					this.toast($t('travelTicket.noRawCode'))
+					return
+				}
+				this.rebuilding = true
+				try {
+					const year = new Date().getFullYear()
+					const r = parseTicketCode(raw, { year })
+					if (!r || r === -1) {
+						this.toast($t('travelTicket.rebuildFailed'))
+						return
+					}
+					setTicketMeta(this.item.id, pickTicketMeta(r))
+					// 站名从电报码翻译，取不到就保留原值
+					let startName = ''
+					let endName = ''
+					try {
+						const [o, d] = await Promise.all([getName(r.originCode), getName(r.destCode)])
+						startName = o || ''
+						endName = d || ''
+					} catch (e) {}
+					const pad2 = (n) => String(n).padStart(2, '0')
+					const patch = {
+						train: r.trainCode || this.item.train,
+						start: startName || this.item.start,
+						end: endName || this.item.end,
+						date: `${r.year}-${pad2(r.travelMonth)}-${pad2(r.travelDay)}`,
+						carNum: String(Number(r.carriage) || '') || this.item.carNum,
+						seatNum: r.seatCode == null ? this.item.seatNum : String(r.seatCode),
+						seatType: r.seatName || this.item.seatType,
+						price: r.fareYuan || this.item.price
+					}
+					try { updateTravel(this.item.id, patch) } catch (e) {}
+					for (const k of Object.keys(patch)) this.$set(this.item, k, patch[k])
+					this.toast($t('travelTicket.rebuildDone'))
+				} catch (e) {
+					this.toast($t('travelTicket.rebuildFailed'))
+				} finally {
+					this.rebuilding = false
+				}
+			},
+
 			/** 初始化高德地图并绘制轨迹 */
 			async initMap() {
 				try {
@@ -205,6 +282,25 @@
 		padding: 16px;
 		box-sizing: border-box;
 	}
+	.meta-desc {
+		display: block;
+		font-size: 12px;
+		color: var(--secondary);
+		line-height: 1.6;
+		margin-bottom: 12px;
+	}
+	.act-btn {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		height: 40px;
+		border-radius: 10px;
+		background: var(--theme-soft);
+		i { font-size: 14px; color: var(--theme-text); }
+		&.disabled { opacity: .5; }
+	}
+	.act-text { font-size: 14px; color: var(--theme-text); font-weight: 500; }
 	.card {
 		background: var(--card);
 		border-radius: 14px;

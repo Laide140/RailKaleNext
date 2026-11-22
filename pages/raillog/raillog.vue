@@ -27,75 +27,17 @@
 			<text class="acc-tip">{{ $t('raillog.boundTip') }}</text>
 		</view>
 
-		<!-- 未绑定 -->
-		<template v-else>
-			<!-- App 端：跳转 RailLog 授权（推荐） -->
-			<view class="oauth-card" v-if="isApp">
-				<view class="oauth-head">
-					<i class="fas fa-shield-halved oauth-icon"></i>
-					<text class="oauth-title">{{ $t('raillog.oauthTitle') }}</text>
-				</view>
-				<text class="oauth-desc">{{ $t('raillog.oauthDesc') }}</text>
-				<button class="oauth-btn" :disabled="oauthLoading" @tap="startOAuth">
-					{{ oauthLoading ? $t('raillog.oauthRunning') : $t('raillog.oauthBtn') }}
-				</button>
+		<!-- 未绑定：只保留 OAuth 授权 -->
+		<view class="oauth-card" v-else>
+			<view class="oauth-head">
+				<i class="fas fa-shield-halved oauth-icon"></i>
+				<text class="oauth-title">{{ $t('raillog.oauthTitle') }}</text>
 			</view>
-
-			<!-- 手动绑定（H5 及 App 备用） -->
-			<text class="alt-title" v-if="isApp">{{ $t('raillog.orManual') }}</text>
-			<!-- 方式切换 -->
-			<view class="tabs">
-				<view class="tab" :class="{ active: mode === 'id' }" @tap="mode = 'id'">{{ $t('raillog.tabId') }}</view>
-				<view class="tab" :class="{ active: mode === 'trip' }" @tap="mode = 'trip'">{{ $t('raillog.tabTrip') }}</view>
-			</view>
-
-			<!-- 方式一：用户 ID -->
-			<view class="card" v-if="mode === 'id'">
-				<text class="label">{{ $t('raillog.userId') }}</text>
-				<input
-					class="input"
-					v-model="userId"
-					:placeholder="$t('raillog.userIdPlaceholder')"
-					confirm-type="done"
-					@confirm="bindById"
-				/>
-				<text class="hint">{{ $t('raillog.userIdHint') }}</text>
-				<button class="primary-btn" :disabled="loading" @tap="bindById">
-					{{ loading ? $t('raillog.binding') : $t('raillog.bind') }}
-				</button>
-			</view>
-
-			<!-- 方式二：行程找回 -->
-			<view class="card" v-else>
-				<text class="label">{{ $t('raillog.tripId') }}</text>
-				<input class="input" v-model="tripId" :placeholder="$t('raillog.tripIdPlaceholder')" type="number" />
-
-				<text class="label">{{ $t('raillog.ownerName') }}</text>
-				<input class="input" v-model="ownerName" :placeholder="$t('raillog.ownerNamePlaceholder')" />
-
-				<text class="label">{{ $t('raillog.ownerEmail') }}</text>
-				<input class="input" v-model="ownerEmail" :placeholder="$t('raillog.ownerEmailPlaceholder')" />
-
-				<text class="hint">{{ $t('raillog.tripHint') }}</text>
-
-				<button class="primary-btn" :disabled="loading" @tap="bindByTrip">
-					{{ loading ? $t('raillog.verifying') : $t('raillog.recover') }}
-				</button>
-			</view>
-		</template>
-
-		<!-- 预览到的账户（行程找回核验通过后展示） -->
-		<view class="card preview" v-if="preview">
-			<text class="preview-title">已找到账户</text>
-			<view class="acc-row">
-				<image class="acc-avatar" :src="preview.user.avatarUrl || defaultAvatar" mode="aspectFill"></image>
-				<view class="acc-info">
-					<text class="acc-name">{{ preview.user.displayName }}</text>
-					<text class="acc-id">{{ preview.user.id }}</text>
-					<text class="acc-email" v-if="preview.user.email">{{ preview.user.email }}</text>
-				</view>
-			</view>
-			<button class="primary-btn" :disabled="loading" @tap="confirmPreview">确认绑定此账户</button>
+			<text class="oauth-desc">{{ $t('raillog.oauthDesc') }}</text>
+			<button class="oauth-btn" :disabled="oauthLoading" @tap="startOAuth">
+				{{ oauthLoading ? $t('raillog.oauthRunning') : $t('raillog.oauthBtn') }}
+			</button>
+			<text class="oauth-note">{{ $t('raillog.oauthNote') }}</text>
 		</view>
 
 		<app-toast ref="toast" />
@@ -106,24 +48,15 @@
 <script>
 	import { t as $t } from '@/common/i18n.js'
 
-	import {
-		isValidUserId, fetchUser, fetchTripOwner, verifyOwner,
-		loadBinding, saveBinding, clearBinding
-	} from '@/common/raillog.js'
+	import { fetchUser, loadBinding, saveBinding, clearBinding } from '@/common/raillog.js'
 	import { startAuth, getPending } from '@/common/raillog-oauth.js'
 
 	export default {
 		data() {
 			return {
-				mode: 'id',        // 'id' | 'trip'
-				userId: '',
-				tripId: '',
-				ownerName: '',
-				ownerEmail: '',
 				loading: false,
 				binding: null,
 				oauthLoading: false,
-				preview: null,     // { user } 核验通过后待确认的账户
 				defaultAvatar: 'data:image/svg+xml;base64,' +
 					'PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjAiIGhlaWdodD0iMTIwIj48cmVjdCB3aWR0aD0iMTIwIiBoZWlnaHQ9IjEyMCIgZmlsbD0iI2U1ZTdlYiIvPjxjaXJjbGUgY3g9IjYwIiBjeT0iNDYiIHI9IjIyIiBmaWxsPSIjYjhiZGM4Ii8+PHBhdGggZD0iTTE4IDEwMGMyMC0yNiA2NC0yNiA4NCAwIiBmaWxsPSIjYjhiZGM4Ii8+PC9zdmc+'
 			}
@@ -171,82 +104,6 @@
 					this.toast((e && e.message) || '无法发起授权')
 				} finally {
 					this.oauthLoading = false
-				}
-			},
-
-			/** 方式一：按用户 ID 绑定 */
-			async bindById() {
-				if (this.loading) return
-				const id = String(this.userId || '').trim()
-				if (!isValidUserId(id)) {
-					this.toast($t('msg.invalidUserId'))
-					return
-				}
-				this.loading = true
-				try {
-					const { user } = await fetchUser(id)
-					await this.dialog({
-						title: $t('raillog.confirmBind2'),
-						content: $t('raillog.bindConfirm', { name: user.displayName || $t('msg.unnamed') }),
-						confirmText: '绑定',
-						cancelText: '取消'
-					}).then((r) => {
-						if (!r.confirm) throw { canceled: true }
-					})
-					this.binding = saveBinding(user)
-					this.userId = ''
-					this.toast($t('msg.bound'), 'success')
-				} catch (e) {
-					if (e && e.canceled) return
-					this.toast((e && e.message) || $t('msg.bindFailed'))
-				} finally {
-					this.loading = false
-				}
-			},
-
-			/** 方式二：行程找回 —— 先核验，再确认绑定 */
-			async bindByTrip() {
-				if (this.loading) return
-				const tid = String(this.tripId || '').trim()
-				const name = String(this.ownerName || '').trim()
-				if (!/^\d+$/.test(tid)) {
-					this.toast($t('msg.tripIdNumeric'))
-					return
-				}
-				if (!name) {
-					this.toast($t('msg.fillAccountName'))
-					return
-				}
-				this.loading = true
-				this.preview = null
-				try {
-					const { user } = await fetchTripOwner(tid)
-					const check = verifyOwner(user, name, this.ownerEmail)
-					if (!check.ok) {
-						this.toast(check.msg)
-						return
-					}
-					this.preview = { user }
-				} catch (e) {
-					this.toast((e && e.message) || $t('msg.verifyFailed'))
-				} finally {
-					this.loading = false
-				}
-			},
-
-			/** 确认绑定核验通过的账户 */
-			async confirmPreview() {
-				if (!this.preview || this.loading) return
-				this.loading = true
-				try {
-					this.binding = saveBinding(this.preview.user)
-					this.preview = null
-					this.tripId = ''
-					this.ownerName = ''
-					this.ownerEmail = ''
-					this.toast($t('msg.bound'), 'success')
-				} finally {
-					this.loading = false
 				}
 			},
 
@@ -471,6 +328,15 @@
 	}
 	.oauth-btn::after { border: none; }
 	.oauth-btn[disabled] { opacity: 0.6; }
+	/* 授权补充说明：与 oauth-desc 同档小字、灰字，置于按钮下方 */
+	.oauth-note {
+		display: block;
+		margin-top: 10px;
+		font-size: 12px;
+		line-height: 1.6;
+		color: var(--secondary);
+		text-align: center;
+	}
 	.oauth-hint {
 		display: block;
 		margin-top: 10px;

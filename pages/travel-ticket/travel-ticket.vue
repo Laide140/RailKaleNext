@@ -190,10 +190,6 @@
 			<button class="main-btn" v-else @tap="saveTicket" :loading="saving">
 				<i class="fas fa-download icon-inline"></i> {{ $t('travelTicket.saved') }}
 			</button>
-			<!-- 扫码导入的行程才有原始票码，可据此重建元数据 -->
-			<button class="sub-btn" v-if="hasRawCode" @tap="rebuildMeta" :loading="rebuilding">
-				<i class="fas fa-rotate icon-inline"></i> {{ $t('travelTicket.rebuildMeta') }}
-			</button>
 		</view>
 
 		<app-toast ref="toast" />
@@ -204,10 +200,9 @@
 <script>
 	import { t as $t } from '@/common/i18n.js'
 
-	import { getTravel, getTicketMeta, setTicketMeta, pickTicketMeta, updateTravel } from '@/common/travel.js'
+	import { getTravel, getTicketMeta, updateTravel } from '@/common/travel.js'
 	import { buildBottomTicketNoFromMeta, isValidTicketNo } from '@/common/bottom-ticket-no.js'
-	import { parseTicketCode } from '@/common/ticket-code.js'
-	import { getPinyin, getName } from '@/common/station.js'
+	import { getPinyin } from '@/common/station.js'
 	import { getSeatPrices } from '@/service/api.js'
 	import { renderTicketImage } from '@/common/ticket-image.js'
 	import { nextTicketSeq, formatTicketNo, parseTicketNo } from '@/common/ticketNo.js'
@@ -247,17 +242,10 @@
 				confirming: false,   // 生成前确认表单是否展开
 				cf: null,            // 表单字段（确认时填充）
 				cfResolve: null,     // 表单确认的 Promise resolve
-				errors: {},          // 逐字段校验：{ 字段名: true }
-				rebuilding: false,   // 正在重建元数据
+				errors: {}           // 逐字段校验：{ 字段名: true }
 			}
 		},
 		computed: {
-			/** 元数据里是否留有原始票码（扫码导入的行程才有） */
-			hasRawCode() {
-				if (!this.item) return false
-				const m = getTicketMeta(this.item.id) || {}
-				return /^\d{144}$/.test(String(m.raw || ''))
-			},
 			/** 当前证件类型的中文名 */
 			idTypeLabel() {
 				const code = (this.cf && this.cf.idType) || this.idType || 'JM'
@@ -364,59 +352,6 @@
 					identity: raw ? maskIdentity(raw) : '',
 					machineCode,
 					idType
-				}
-			},
-
-			/**
-			 * 重建票面元数据
-			 *
-			 * 用元数据里保存的原始票码重新跑一遍解析，把结果覆盖回元数据。
-			 * 目的是让旧版本导入的行程在解析规则修正后能直接更新，不必重新扫码。
-			 */
-			async rebuildMeta() {
-				if (!this.item || this.rebuilding) return
-				const old = getTicketMeta(this.item.id) || {}
-				const raw = String(old.raw || '')
-				if (!/^\d{144}$/.test(raw)) {
-					this.toast($t('travelTicket.noRawCode'))
-					return
-				}
-				this.rebuilding = true
-				try {
-					// 年份按当前年份推算，与扫码时同一套规则
-					const year = new Date().getFullYear()
-					const r = parseTicketCode(raw, { year })
-					if (!r || r === -1) {
-						this.toast($t('travelTicket.rebuildFailed'))
-						return
-					}
-					// 覆盖元数据，同时把行程本体里能从票码确定的字段同步修正
-					setTicketMeta(this.item.id, pickTicketMeta(r))
-					// 站名从电报码翻译，取不到就保留原值
-					let startName = ''
-					let endName = ''
-					try {
-						const [o, d] = await Promise.all([getName(r.originCode), getName(r.destCode)])
-						startName = o || ''
-						endName = d || ''
-					} catch (e) {}
-					const patch = {
-						train: r.trainCode || this.item.train,
-						start: startName || this.item.start,
-						end: endName || this.item.end,
-						date: `${r.year}-${String(r.travelMonth).padStart(2, '0')}-${String(r.travelDay).padStart(2, '0')}`,
-						carNum: String(Number(r.carriage) || '') || this.item.carNum,
-						seatNum: r.seatCode == null ? this.item.seatNum : String(r.seatCode),
-						seatType: r.seatName || this.item.seatType,
-						price: r.fareYuan || this.item.price
-					}
-					try { updateTravel(this.item.id, patch) } catch (e) {}
-					for (const k of Object.keys(patch)) this.$set(this.item, k, patch[k])
-					this.toast($t('travelTicket.rebuildDone'))
-				} catch (e) {
-					this.toast($t('travelTicket.rebuildFailed'))
-				} finally {
-					this.rebuilding = false
 				}
 			},
 
@@ -858,21 +793,6 @@
 
 	/* 底部按钮 */
 	.footer { margin-top: auto; padding-top: 20px; }
-	/* 次级按钮：重新生成票面元数据 */
-	.sub-btn {
-		width: 100%;
-		height: 42px;
-		margin-top: 10px;
-		border-radius: 12px;
-		background: transparent;
-		color: var(--secondary);
-		font-size: 14px;
-		border: 1px solid var(--border, rgba(0, 0, 0, .12));
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 6px;
-	}
 	.main-btn {
 		width: 100%;
 		height: 48px;

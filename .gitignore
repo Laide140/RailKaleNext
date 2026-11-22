@@ -13,3 +13,6 @@ common/config.js
 .DS_Store
 static/font/.DS_Store
 rail_overlay_final.png
+
+# ===== 内部文档（含服务端凭据，不入库）=====
+docs/

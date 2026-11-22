@@ -164,6 +164,12 @@
             }
         },
         {
+            "path": "pages/oauth-callback/oauth-callback",
+            "style": {
+                "navigationBarTitleText": "授权登录"
+            }
+        },
+        {
             "path": "pages/custom-editor/custom-editor",
             "style": {
                 "navigationBarTitleText": "自定义主页"

@@ -14,11 +14,13 @@ import appToast from './components/app-toast/app-toast.vue'
 import appDatePicker from './components/app-date-picker/app-date-picker.vue'
 import { t, initLocale, navTitleMixin } from './common/i18n.js'
 import updateBar from './components/update-bar/update-bar.vue'
+import amapView from './components/amap-view/amap-view.vue'
 Vue.component('app-modal', appModal)
 Vue.component('app-action-sheet', appActionSheet)
 Vue.component('app-toast', appToast)
 Vue.component('app-date-picker', appDatePicker)
 Vue.component('update-bar', updateBar)
+Vue.component('amap-view', amapView)
 
 Vue.config.productionTip = false
 Vue.prototype.$store = store

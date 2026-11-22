@@ -21,9 +21,28 @@
 	 * RailLog 授权完成后会回跳 railkale://oauth/callback?code=...&state=...
 	 * Android 走 newintent，iOS 走 openURL 回调。
 	 */
+	/** 热唤起时缓存的新 URL，供 currentLaunchUrl 取用 */
+	let cachedUrl = ''
+
+	/**
+	 * 取本次唤起 App 的 URL
+	 *
+	 * Android 上要区分两种情况：
+	 *   - 冷启动：Activity 刚创建，URL 在启动用的 intent 里
+	 *   - 热唤起：App 已在运行，系统通过 onNewIntent 投递新 intent，
+	 *     此时 getIntent() 仍是旧的那个，必须读新 intent
+	 *
+	 * 两种路径都要覆盖，否则从浏览器授权回来会「切回 App 但拿不到 code」。
+	 */
 	function currentLaunchUrl() {
 		// #ifdef APP-PLUS
 		try {
+			// 优先取刚缓存下来的 URL（热唤起时由 newintent 钩子写入）
+			if (cachedUrl) {
+				const u = cachedUrl
+				cachedUrl = ''
+				return u
+			}
 			if (plus.os.name === 'Android') {
 				const main = plus.android.runtimeMainActivity()
 				const intent = main.getIntent()
@@ -31,6 +50,28 @@
 				const data = intent.getData()
 				return data ? String(plus.android.invoke(data, 'toString')) : ''
 			}
+			// iOS：冷启动 URL 由 launcher 提供
+			const launcher = plus.runtime.launcher
+			if (launcher && launcher === 'scheme') {
+				return String(plus.runtime.arguments || '')
+			}
+		} catch (e) {}
+		// #endif
+		return ''
+	}
+
+	/**
+	 * 从 Android Intent 里取 URL
+	 * @param {object} intent
+	 */
+	function urlOfIntent(intent) {
+		// #ifdef APP-PLUS
+		try {
+			if (!intent) return ''
+			plus.android.importClass(intent)
+			const data = intent.getData()
+			if (!data) return ''
+			return String(plus.android.invoke(data, 'toString'))
 		} catch (e) {}
 		// #endif
 		return ''
@@ -40,9 +81,18 @@
 	function watchOAuthCallback() {
 		// #ifdef APP-PLUS
 		try {
-			plus.globalEvent.addEventListener('newintent', () => {
-				const url = currentLaunchUrl()
-				if (url) tryCompleteOAuth(url)
+			plus.globalEvent.addEventListener('newintent', (e) => {
+				// 事件里带的是本次投递的新 intent，优先用它
+				let url = ''
+				try {
+					url = urlOfIntent(e && e.intent)
+				} catch (err) {}
+				if (!url) url = currentLaunchUrl()
+				if (url) {
+					// 同时缓存，避免 resume 重复处理时取不到
+					cachedUrl = url
+					tryCompleteOAuth(url)
+				}
 			})
 		} catch (e) {}
 		try {
@@ -53,6 +103,7 @@
 		} catch (e) {}
 		// #endif
 	}
+
 
 	/**
 	 * 用回调地址换取令牌并完成绑定

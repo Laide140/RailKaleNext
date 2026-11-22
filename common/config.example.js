@@ -14,5 +14,18 @@ export default {
 		amap: '你自己的key',     // 高德 Web服务（静态地图、定位）
 		amap_js: '你自己的key',  // 高德 JS API（路网地图）
 		amap_sec: '你自己的key',  // 高德 JS API 安全密钥
+	},
+
+	/**
+	 * RailLog OAuth（可选）
+	 *
+	 * 只放 client_id —— 它是公开标识，出现在授权页 URL 里，本就不算机密。
+	 *
+	 * client_secret 绝对不要放在这里：它是服务端凭据，只配置在
+	 * 万花筒后端的环境变量 RAILLOG_OAUTH_CLIENT_SECRET 中。
+	 * 客户端一旦持有 secret，任何人都能从包里提取出来冒充本应用。
+	 */
+	raillog: {
+		clientId: ''   // RailLog 发放的 client_id
 	}
 }

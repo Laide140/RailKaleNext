@@ -22,9 +22,11 @@
  */
 
 import { loadBinding, saveBinding } from '@/common/raillog.js'
+import localConfig from '@/common/config.js'
 
-/** RailLog 授权服务器基址 */
-export const RAILLOG_OAUTH_BASE = 'https://api.raillog.top'
+/** RailLog 授权页基址（用户浏览器访问，注意尾斜杠） */
+export const RAILLOG_AUTHORIZE_URL = 'https://www.raillog.top/oauth/'
+
 
 /** 万花筒服务端基址（用于换取 token） */
 const BASE = 'https://next.laide.net.cn/api/v3'
@@ -39,10 +41,27 @@ export const RAILLOG_MARKET = 'market://details?id=com.deliho.raillog'
 export const RK_SCHEME = 'railkale'
 
 /**
- * 回调地址：需在 RailLog 侧精确注册，注册后不可随意更改。
- * App 端由系统把它路由回万花筒。
+ * 回调地址（两套，分别注册）
+ *
+ * App 用自定义 scheme，由系统把授权页的结果路由回 App；
+ * H5 用 HTTPS 地址，浏览器直接跳转到万花筒的 H5 页面。
+ * 两者在 RailLog 侧是两个独立的 client，各自精确注册。
  */
-export const REDIRECT_URI = 'railkale://oauth/callback'
+export const REDIRECT_URI_APP = 'railkale://oauth/callback'
+export const REDIRECT_URI_H5 = 'https://next.laide.net.cn/h5/#/oauth/callback'
+
+/** 当前平台应使用的回调地址 */
+export function getRedirectUri() {
+	// #ifdef APP-PLUS
+	return REDIRECT_URI_APP
+	// #endif
+	// #ifndef APP-PLUS
+	return REDIRECT_URI_H5
+	// #endif
+}
+
+/** 兼容旧引用：等同于 App 端回调地址 */
+export const REDIRECT_URI = REDIRECT_URI_APP
 
 /** 申请的权限：初期只要 profile（拿到用户 UUID 即可完成绑定） */
 export const OAUTH_SCOPE = 'profile'
@@ -50,10 +69,34 @@ export const OAUTH_SCOPE = 'profile'
 /**
  * OAuth 客户端 ID
  *
- * 由 RailLog 在端点上线后单独发放，届时替换此处默认值，
- * 或通过 setClientId 在运行期覆盖。
+ * 优先取 common/config.js 的 raillog.clientId（本地配置，已被 .gitignore 忽略），
+ * 其次是运行期 setClientId 设置的值，最后回落到占位值。
+ *
+ * client_id 是公开标识（会出现在授权页 URL 里），放客户端没问题；
+ * client_secret 是服务端凭据，只配置在万花筒后端环境变量里，客户端绝不持有。
  */
-const DEFAULT_CLIENT_ID = 'railkale'
+const DEFAULT_CLIENT_ID_APP = 'rk_66f26e934e7bb128'
+const DEFAULT_CLIENT_ID_H5 = 'rk_h5_3kU6ImP2xbE52n3j'
+
+/** 当前平台的默认 client_id（App 与 H5 是两个独立注册的客户端） */
+function defaultClientId() {
+	// #ifdef APP-PLUS
+	return DEFAULT_CLIENT_ID_APP
+	// #endif
+	// #ifndef APP-PLUS
+	return DEFAULT_CLIENT_ID_H5
+	// #endif
+}
+
+/** 从本地配置文件读 client_id（未配置时返回空串） */
+function readConfigClientId() {
+	try {
+		const o = localConfig || {}
+		return (o.raillog && o.raillog.clientId) || ''
+	} catch (e) {
+		return ''
+	}
+}
 
 /** 本地保存进行中的授权，供回调时校验 state 与取回 code_verifier */
 const PENDING_KEY = 'raillog_oauth_pending'
@@ -74,7 +117,7 @@ export function setClientId(id) {
 
 /** 当前生效的 client_id */
 export function getClientId() {
-	return clientIdOverride || DEFAULT_CLIENT_ID
+	return clientIdOverride || readConfigClientId() || defaultClientId()
 }
 
 function request(path, opts) {
@@ -285,13 +328,13 @@ export function buildAuthorizeUrl(p) {
 	const q = [
 		'response_type=code',
 		'client_id=' + encodeURIComponent(getClientId()),
-		'redirect_uri=' + encodeURIComponent(REDIRECT_URI),
+		'redirect_uri=' + encodeURIComponent(getRedirectUri()),
 		'scope=' + encodeURIComponent(OAUTH_SCOPE),
 		'state=' + encodeURIComponent(o.state || ''),
 		'code_challenge=' + encodeURIComponent(o.challenge || ''),
 		'code_challenge_method=S256'
 	]
-	return RAILLOG_OAUTH_BASE + '/oauth/authorize?' + q.join('&')
+	return RAILLOG_AUTHORIZE_URL + '?' + q.join('&')
 }
 
 /**
@@ -308,7 +351,7 @@ export async function startAuth() {
 		state,
 		verifier,
 		clientId: getClientId(),
-		redirectUri: REDIRECT_URI,
+		redirectUri: getRedirectUri(),
 		ts: Date.now()
 	}
 	try {
@@ -360,7 +403,10 @@ export function clearPending() {
  */
 export function parseCallback(url) {
 	const s = String(url || '')
-	if (s.indexOf(REDIRECT_URI) !== 0) return null
+	// H5 回调形如 https://.../h5/#/oauth/callback?code=...，参数在 # 之后；
+	// App 回调是 railkale://oauth/callback?code=...，参数在 ? 之后。
+	const isH5 = s.indexOf(REDIRECT_URI_H5) === 0
+	if (!isH5 && s.indexOf(REDIRECT_URI_APP) !== 0) return null
 	const q = {}
 	const qi = s.indexOf('?')
 	if (qi >= 0) {
@@ -394,16 +440,26 @@ export function parseCallback(url) {
  * @returns {Promise<{ok:boolean, account?:object, msg?:string}>}
  */
 export async function completeAuth(url) {
+	console.log('[RailLog] completeAuth url:', url)
 	const cb = parseCallback(url)
-	if (!cb) return { ok: false, msg: '' }
+	if (!cb) {
+		console.log('[RailLog] 回调地址不匹配:', url)
+		return { ok: false, msg: '' }
+	}
+	console.log('[RailLog] 回调参数:', { code: cb.code ? cb.code.slice(0, 8) + '…' : '', state: cb.state, error: cb.error })
 	if (cb.error) {
 		clearPending()
 		return { ok: false, msg: cb.errorDescription || cb.error }
 	}
 	const pending = getPending()
-	if (!pending) return { ok: false, msg: '授权已过期，请重新发起' }
+	if (!pending) {
+		console.log('[RailLog] 无进行中的授权')
+		return { ok: false, msg: '授权已过期，请重新发起' }
+	}
+	console.log('[RailLog] pending state:', pending.state)
 	// state 必须完全一致，否则可能是 CSRF
 	if (cb.state !== pending.state) {
+		console.log('[RailLog] state 不匹配')
 		clearPending()
 		return { ok: false, msg: '授权校验失败，请重新发起' }
 	}
@@ -422,17 +478,21 @@ export async function completeAuth(url) {
 			}
 		})
 	} catch (e) {
+		console.log('[RailLog] 换令牌失败:', e && e.message)
 		return { ok: false, msg: (e && e.message) || '换取令牌失败' }
 	}
 
-	// 服务器返回 sub（用户 UUID）与可选的展示信息
-	const sub = data && (data.sub || data.uuid || (data.user && data.user.id))
+	// 令牌响应只有 accessToken / refreshToken / expiresIn 等，不含用户身份。
+	// 由万花筒服务端拿 accessToken 调 /api/oauth/userinfo 取 sub，
+	// 这里只需解析服务端最终交给客户端的字段。
+	console.log('[RailLog] 服务端返回:', JSON.stringify(data))
+	const sub = data && data.sub
 	if (!sub) return { ok: false, msg: '令牌未关联用户' }
 
-	const user = (data && data.user) || {
+	const user = {
 		id: sub,
-		displayName: data.displayName || data.name || '',
-		avatarUrl: data.avatarUrl || data.picture || '',
+		displayName: data.name || '',
+		avatarUrl: data.picture || '',
 		email: data.email || ''
 	}
 	const account = saveBinding(user)
@@ -445,7 +505,8 @@ export async function completeAuth(url) {
  * @param {string} url
  */
 export function isOAuthCallback(url) {
-	return String(url || '').indexOf(REDIRECT_URI) === 0
+	const u = String(url || '')
+	return u.indexOf(REDIRECT_URI_APP) === 0 || u.indexOf(REDIRECT_URI_H5) === 0
 }
 
 /** 当前是否已绑定 RailLog */
@@ -460,8 +521,12 @@ export function hasBinding() {
  * 这里只清本地绑定；撤销由服务器在解绑接口里处理。
  */
 export async function unlinkAccount() {
+	// 带上当前绑定的 sub，服务端据此查出保存的 access_token 去 RailLog 撤销。
+	// 撤销失败也照常清本地绑定：用户点了解绑就该解绑，不能被上游卡住。
+	const b = loadBinding()
+	const sub = (b && b.id) || ''
 	try {
-		await request('/oauth/unlink', { method: 'POST' })
+		await request('/oauth/unlink', { method: 'POST', data: { sub } })
 	} catch (e) {}
 	try {
 		const { clearBinding } = await import('@/common/raillog.js')
