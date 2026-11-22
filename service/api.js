@@ -2,10 +2,9 @@
  * 铁路万花筒 - API 服务层
  * 统一封装所有铁路信息查询接口
  *
- * 支持三套数据源（可在设置中切换，默认“新”）：
+ * 支持两套数据源（可在设置中切换，默认“新”）：
  *   next   ：新（推荐）  https://next.laide.net.cn/api/v3
- *   old    ：旧          https://rail.laide.asia/api
- *   railgo ：RailGo 友商 https://rg-api.zenglingkun.cn/api/v2
+ *   railgo ：RailGo 友商 https://rg-api.zenglingkun.cn / data.railgo.zenglingkun.cn / emu.railgo.zenglingkun.cn
  *
  * 说明：RailGo 仅支持部分端点（车站大屏 / 检票口 / 线路图）。
  * 其它端点若选择了 RailGo，会自动回退到「新」数据源。
@@ -19,7 +18,6 @@ import { getTelecode } from '@/common/station.js'
 const NEXT_BASE = 'https://next.laide.net.cn/api/v3'
 // 「新」数据源 V2：/api，基于 Node，车次 / 余票等端点在此
 const NEXT_V2_BASE = 'https://next.laide.net.cn/api'
-const OLD_BASE = 'https://rail.laide.asia/api'
 // /api/v3 下的端点名。旧名 /api/getXxx 在 v3 下都是 404，
 // 车次 / 余票 / 路网索引等未进 v3 的端点仍留在 /api。
 const V3_PATH = {
@@ -31,16 +29,174 @@ const V3_PATH = {
 	getStationInfo: 'stationInfo',
 	getStationSaleTimeInfo: 'stationSaleTimeInfo',
 	getTrainTimeTable: 'trainTimeTable',
+	priceByStation: 'priceByStation',
 	getTrainLocate: 'trainLocate',
 	getTrainData: 'emu',
 	bureauMap: 'bureauMap',
 	mapLine: 'mapLine',
-	getTrains: 'getTrains'
+	getTrains: 'getTrains',
+	// 车站评价（非公开接口，勿写入对外接口清单）
+	getStationEvaluate: 'station/getEvaluate',
+	putStationEvaluate: 'station/putEvaluate'
 }
 // RailGo 分域部署：主接口、V1 数据、动车组各用不同域名
 const RAILGO_BASE = 'https://rg-api.zenglingkun.cn'
 const RAILGO_DATA_BASE = 'https://data.railgo.zenglingkun.cn'
 const RAILGO_EMU_BASE = 'https://emu.railgo.zenglingkun.cn'
+
+/**
+ * RailGo 返回体适配函数
+ *
+ * 每个函数把 RailGo 的响应转换成万花筒页面期望的结构，
+ * 这样 switchDataSource 时页面无需改任何解析代码。
+ */
+const RAILGO_ADAPTER = {
+	/** 车站大屏：结构与自有源一致，原样返回 */
+	bigScreen(res) { return res },
+
+	/** 检票口/停台：结构与自有源一致 */
+	exit(res) { return res },
+
+	/** 线路点：结构与自有源一致 */
+	mapLine(res) { return res },
+
+	/**
+	 * 车次时刻表：RailGo getTrainMain → 万花筒 trainTimeTable
+	 *   RailGo: { data: { timetable: [{ station, stationTelecode, arrive, depart, stopTime, day }], car, runner } }
+	 *   万花筒: { code: 0, data: { train_number, date, origin, destination,
+	 *            depart_time, arrive_time, total_stops, stops: [{ station_no, station_name, ... }] } }
+	 */
+	trainMain(res, params) {
+		const d = (res && res.data) || {}
+		const tt = d.timetable || []
+		if (!tt.length) return { code: -1, msg: '暂无时刻表', data: null }
+		const stops = tt.map((x, i) => ({
+			station_no: i + 1,
+			station_name: x.station || '',
+			arrive_time: x.arrive || '',
+			depart_time: x.depart || '',
+			stopover_minutes: x.stopTime || 0,
+			stopover_display: x.stopTime ? `${x.stopTime}分钟` : null
+		}))
+		const first = stops[0] || {}
+		const last = stops[stops.length - 1] || {}
+		return {
+			code: 0,
+			msg: 'success',
+			data: {
+				train_number: (d.numberFull && d.numberFull[0]) || params.train || '',
+				train_no: '',
+				date: params.date || '',
+				total_stops: stops.length,
+				origin: first.station_name || '',
+				destination: last.station_name || '',
+				depart_time: first.depart_time || '',
+				arrive_time: last.arrive_time || '',
+				stops
+			}
+		}
+	},
+
+	/**
+	 * 动车组运用：RailGo emu/query → 万花筒 getTrainData
+	 *   RailGo: { data: [{ trainNum, trainCode: [车组号], runDate, coupling }] }
+	 *   万花筒: { list: [{ train, trainSet, date }], single: {...} }
+	 * 注意：RailGo 返回的是多日运行记录，需要按日期过滤后再取。
+	 */
+	emuQuery(res, params, mode) {
+		const arr = (res && res.data) || []
+		const wantDay = String(params.date || '').replace(/-/g, '')
+		const norm = arr.map(x => ({
+			train: x.trainNum || '',
+			// trainCode 是数组（重联时两段），取第一个作为车组号
+			trainSet: (x.trainCode && x.trainCode[0]) || '',
+			date: (x.runDate || '').replace(/ .*$/, '').replace(/-/g, '')
+		})).filter(x => x.train && x.trainSet)
+
+		// 指定日期时只保留当天的记录
+		const list = wantDay ? norm.filter(x => x.date === wantDay) : norm
+		const use = list.length ? list : norm
+		if (mode === 'emu') return { list: use, single: null }
+		return { list: use.slice(0, 1), single: use[0] || null }
+	},
+
+	/**
+	 * 站到站车次：RailGo sts_query → 万花筒 getTrains
+	 *   RailGo: [{ number, numberKind, type, timetable: [{ station, stationTelecode, arrive, depart }] }]
+	 *   万花筒: { success, from, to, date, total, trains: [{ trainNo, fromStation, toStation, fromTime, toTime, duration }] }
+	 */
+	stsQuery(res, params) {
+		const arr = Array.isArray(res) ? res : ((res && res.data) || [])
+		const trains = arr.map(x => {
+			const tt = x.timetable || []
+			const first = tt[0] || {}
+			const last = tt[tt.length - 1] || {}
+			return {
+				trainNo: x.number || '',
+				fromStation: params.from || first.station || '',
+				toStation: params.to || last.station || '',
+				fromTime: first.depart || first.arrive || '',
+				toTime: last.arrive || last.depart || '',
+				duration: durationText(first.depart || first.arrive, last.arrive || last.depart)
+			}
+		}).filter(x => x.trainNo)
+		return {
+			success: true,
+			from: params.from || '',
+			to: params.to || '',
+			date: params.date || '',
+			total: trains.length,
+			trains
+		}
+	},
+
+	/** 车次查询：RailGo train/query → 万花筒车次主数据（含时刻表与担当） */
+	trainQuery(res, params) {
+		const d = res || {}
+		const tt = d.timetable || []
+		const stops = tt.map((x, i) => ({
+			station_no: i + 1,
+			station_name: x.station || '',
+			arrive_time: x.arrive || '',
+			depart_time: x.depart || '',
+			stopover_minutes: x.stopTime || 0,
+			stopover_display: x.stopTime ? `${x.stopTime}分钟` : null
+		}))
+		const first = stops[0] || {}
+		const last = stops[stops.length - 1] || {}
+		return {
+			code: 0,
+			msg: 'success',
+			data: {
+				train_number: d.number || params.train || '',
+				train_no: '',
+				date: '',
+				total_stops: stops.length,
+				origin: first.station_name || '',
+				destination: last.station_name || '',
+				depart_time: first.depart_time || '',
+				arrive_time: last.arrive_time || '',
+				// 额外字段：路局/担当/车底，页面用不到也无害
+				bureau: d.bureauName || '',
+				runner: d.runner || '',
+				car: d.car || '',
+				stops
+			}
+		}
+	}
+}
+
+/** 'HH:MM' 两时刻的间隔文案，跨零点自动 +24h */
+function durationText(a, b) {
+	const pa = /^(\d{1,2}):(\d{2})/.exec(String(a || ''))
+	const pb = /^(\d{1,2}):(\d{2})/.exec(String(b || ''))
+	if (!pa || !pb) return ''
+	let s = (+pa[1] * 60 + +pa[2])
+	let e = (+pb[1] * 60 + +pb[2])
+	if (e < s) e += 24 * 60
+	const m = e - s
+	return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+}
 
 /**
  * RailGo 端点映射表：铁路万花筒端点 → RailGo 端点
@@ -78,7 +234,8 @@ const RAILGO_MAP = {
 	getTrainMain: {
 		host: RAILGO_BASE,
 		path: '/api/v2/getTrainMain',
-		params: { train: 'trainNum', date: 'date' }
+		params: { train: 'trainNum', date: 'date' },
+		adapter: 'trainMain'
 	},
 	// 功能：车次正晚点           万花筒（暂无对应页）→ RailGo /api/v2/getTrainDelayAll
 	getTrainDelayAll: {
@@ -98,13 +255,15 @@ const RAILGO_MAP = {
 	trainQuery: {
 		host: RAILGO_DATA_BASE,
 		path: '/api/train/query',
-		params: { train: 'train' }
+		params: { train: 'train' },
+		adapter: 'trainQuery'
 	},
 	// 功能：站到站车次查询       万花筒 getTrains → RailGo /api/train/sts_query
 	stsQuery: {
 		host: RAILGO_DATA_BASE,
 		path: '/api/train/sts_query',
-		params: { from: 'from', to: 'to', date: 'date' }
+		params: { from: 'from', to: 'to', date: 'date' },
+		adapter: 'stsQuery'
 	},
 	// 功能：车次预选词           万花筒（暂无对应页）→ RailGo /api/train/preselect
 	trainPreselect: {
@@ -136,7 +295,8 @@ const RAILGO_MAP = {
 	emuQuery: {
 		host: RAILGO_EMU_BASE,
 		path: '/api/query',
-		params: { keyword: 'keyword' }
+		params: { keyword: 'keyword' },
+		adapter: 'emuQuery'
 	},
 	// 功能：配属预查询           万花筒（暂无对应页）→ RailGo /api/car/query
 	carQuery: {
@@ -163,11 +323,11 @@ export function getApiBase(endpoint) {
 
 /**
  * 当前选中的数据源
- * @returns {'next'|'old'|'railgo'}
+ * @returns {'next'|'railgo'}
  */
 export function currentSource() {
 	const s = getApiSource()
-	return (s === 'old' || s === 'railgo' || s === 'next') ? s : 'next'
+	return (s === 'railgo' || s === 'next') ? s : 'next'
 }
 
 /**
@@ -179,9 +339,6 @@ export function resolveBase(endpoint) {
 	const src = currentSource()
 	if (src === 'railgo' && RAILGO_MAP[endpoint]) {
 		return { base: RAILGO_MAP[endpoint].host, source: 'railgo' }
-	}
-	if (src === 'old') {
-		return { base: OLD_BASE, source: 'old' }
 	}
 	// 已进 v3 的端点走 /api/v3；其余（车次 / 余票等）仍走 /api
 	if (V3_PATH[endpoint]) {
@@ -215,7 +372,7 @@ function endpointUrl(endpoint, r) {
 	if (r.source === 'next') {
 		return r.base + '/' + V3_PATH[endpoint]
 	}
-	// 旧源：v2 风格的部分端点需要尾斜杠（避免 301）
+	// /api 上的端点（未进 v3 的少数接口）部分需要尾斜杠，避免 301
 	const slashed = ['getStationBigScreen', 'getExit', 'mapLine', 'getStationArea', 'getLineTrains', 'getStationInfo', 'getStationSaleTimeInfo']
 	if (slashed.indexOf(endpoint) >= 0) {
 		return r.base + '/' + endpoint + '/'
@@ -227,7 +384,7 @@ function endpointUrl(endpoint, r) {
  * 按映射表改写参数名（RailGo 的参数名与自有接口不完全一致）
  * @param {string} endpoint
  * @param {Object} data 本地参数
- * @param {'next'|'next-v2'|'old'|'railgo'} source
+ * @param {'next'|'next-v2'|'railgo'} source
  * @returns {Object} 实际下发的参数
  */
 function mapParams(endpoint, data, source) {
@@ -272,9 +429,28 @@ async function request(url, options = {}) {
  * @param {Object} [data]
  * @param {Object} [opts]
  */
-function requestEndpoint(endpoint, data = {}, opts = {}) {
+async function requestEndpoint(endpoint, data = {}, opts = {}) {
 	const r = resolveBase(endpoint)
-	return request(endpointUrl(endpoint, r), { data: mapParams(endpoint, data, r.source), timeout: opts.timeout })
+	const res = await request(endpointUrl(endpoint, r), {
+		data: mapParams(endpoint, data, r.source),
+		method: opts.method,
+		timeout: opts.timeout
+	})
+	// RailGo 源：把返回体转换成万花筒页面期望的结构
+	if (r.source === 'railgo') {
+		const m = RAILGO_MAP[endpoint]
+		const fnName = m && m.adapter
+		const fn = fnName && RAILGO_ADAPTER[fnName]
+		if (fn) {
+			try {
+				return fn(res, data, opts.mode)
+			} catch (e) {
+				console.error('RailGo 适配失败', endpoint, e)
+				return res
+			}
+		}
+	}
+	return res
 }
 
 /**
@@ -290,18 +466,92 @@ export function getStationCode() {
  * 2. 查询车次
  * GET /api/v3/getTrains
  */
-export function getTrains(from, to, date) {
+export async function getTrains(from, to, date) {
+	// RailGo 源：sts_query 只认电报码与 YYYYMMDD，这里先做参数转换
+	if (currentSource() === 'railgo') {
+		const [f, t] = await Promise.all([resolveTelecodeSafe(from), resolveTelecodeSafe(to)])
+		const day = String(date || '').replace(/-/g, '')
+		return requestEndpoint('stsQuery', { from: f, to: t, date: day })
+	}
 	const data = { from, to }
 	if (date) data.date = date
 	return requestEndpoint('getTrains', data)
+}
+
+/** 站名 → 电报码（RailGo 参数转换用，失败则原样返回） */
+async function resolveTelecodeSafe(input) {
+	const v = String(input || '').trim()
+	if (!v) return v
+	// 已经是电报码形态（纯字母）直接返回
+	if (/^[A-Za-z]{3}$/.test(v)) return v.toUpperCase()
+	try {
+		const tc = await getTelecode(v)
+		return tc || v
+	} catch (e) {
+		return v
+	}
 }
 
 /**
  * 3. 获取车次时刻表
  * GET /api/v3/trainTimeTable
  */
-export function getTrainTimeTable(train, date) {
+export async function getTrainTimeTable(train, date) {
+	// RailGo 源：用 getTrainMain，返回体由 trainMain 适配器转成同一结构
+	if (currentSource() === 'railgo') {
+		return requestEndpoint('getTrainMain', { train, date })
+	}
 	return requestEndpoint('getTrainTimeTable', { train, date })
+}
+
+/**
+ * 区间票价查询
+ * GET /api/v3/priceByStation?from={站名}&to={站名}&date={YYYY-MM-DD}
+ *
+ * 返回该区间所有车次的席别票价：
+ *   { success, from(电报码), to, date, total, trains: [{
+ *       trainCode, fromStation, toStation, startTime, arriveTime,
+ *       seats: [{ code(席别码), name, price }] }] }
+ *
+ * @param {string} from 发站名或电报码
+ * @param {string} to   到站名或电报码
+ * @param {string} [date] 'YYYY-MM-DD'
+ * @returns {Promise<{success:boolean, trains:Array}|null>}
+ */
+export function getPriceByStation(from, to, date) {
+	const f = String(from || '').trim()
+	const t = String(to || '').trim()
+	if (!f || !t) return Promise.resolve(null)
+	const data = { from: f, to: t }
+	if (date) data.date = String(date).replace(/-/g, '')
+	return requestEndpoint('priceByStation', data).then((res) => {
+		if (!res) return null
+		const trains = Array.isArray(res.trains) ? res.trains : []
+		return { success: !!res.success, trains }
+	}).catch(() => null)
+}
+
+/**
+ * 查某车次在某区间的各席别票价
+ *
+ * @param {string} from 发站名
+ * @param {string} to   到站名
+ * @param {string} trainCode 车次号，如 C7680
+ * @param {string} [date]
+ * @param {string} [seatCode] 限定席别码；不传则返回全部
+ * @returns {Promise<Array<{code:string,name:string,price:number}>>}
+ */
+export async function getSeatPrices(from, to, trainCode, date, seatCode) {
+	const r = await getPriceByStation(from, to, date)
+	if (!r || !r.trains.length) return []
+	const tn = String(trainCode || '').trim().toUpperCase()
+	const one = r.trains.find((x) => String(x.trainCode || '').toUpperCase() === tn)
+	if (!one) return []
+	const seats = Array.isArray(one.seats) ? one.seats : []
+	if (seatCode) {
+		return seats.filter((s) => String(s.code || '').toUpperCase() === String(seatCode).toUpperCase())
+	}
+	return seats
 }
 
 /**
@@ -326,8 +576,21 @@ export function getStationArea(station) {
  * 4. 查询列车实时位置
  * GET /api/v3/trainLocate
  */
-export function getTrainLocate(train) {
-	return requestEndpoint('getTrainLocate', { train })
+/**
+ * 列车实时定位
+ * GET /api/v3/trainLocate?train={车次}&date={YYYYMMDD}
+ *
+ * date 约定为「跨天车的发车日期」：跨天车在次日仍在运行，
+ * 需要按发车日区分是哪一趟。留空则按当前时刻推算。
+ *
+ * @param {string} train 车次号
+ * @param {string} [date] 'YYYY-MM-DD' 或 'YYYYMMDD'
+ */
+export function getTrainLocate(train, date) {
+	const data = { train }
+	const day = String(date || '').replace(/-/g, '')
+	if (/^\d{8}$/.test(day)) data.date = day
+	return requestEndpoint('getTrainLocate', data)
 }
 
 /**
@@ -393,27 +656,6 @@ export function getStationInfo(stationCode) {
 	return requestEndpoint('getStationInfo', { stationCode })
 }
 
-/**
- * 9. 检票口查询（12306官方）
- */
-export function queryTicketCheck(trainDate, station_train_code, from_station_telecode) {
-	return new Promise((resolve, reject) => {
-		uni.request({
-			url: 'https://www.12306.cn/index/otn/index12306/queryTicketCheck',
-			method: 'POST',
-			header: {
-				'Content-Type': 'application/x-www-form-urlencoded'
-			},
-			data: {
-				trainDate,
-				station_train_code,
-				from_station_telecode
-			},
-			success: (res) => resolve(res.data),
-			fail: (err) => reject(err)
-		})
-	})
-}
 
 /**
  * 10. 获取铁路 GeoJSON 文件列表
@@ -560,6 +802,393 @@ export function getStationRoute(from, to, km, ver) {
 }
 
 /**
+ * 全量列车实时定位 —— 一次性返回当前所有列车位置
+ * GET /api/v3/allLocate
+ *
+ * 返回：{ time, total, trains: { [车次]: { train, status, position:{lng,lat}, ... } } }
+ *   status: running 运行中 / stopping 停站中 / arrived 已到达 / not_departed 未发车
+ *   position 已是 GCJ-02，可直接上高德地图，无需转换
+ *
+ * 数据量约 3.7MB（1.5 万趟），超时放宽到 40s。
+ *
+ * @returns {Promise<{time:string, total:number, trains:Object}|null>}
+ */
+export function getAllLocate() {
+	return new Promise((resolve) => {
+		uni.request({
+			url: NEXT_BASE + '/allLocate',
+			responseType: 'text',
+			dataType: 'text',
+			timeout: 40000,
+			success: (r) => {
+				try {
+					const res = typeof r.data === 'string' ? JSON.parse(r.data) : r.data
+					if (!res || !res.trains) return resolve(null)
+					resolve(res)
+				} catch (e) {
+					resolve(null)
+				}
+			},
+			fail: () => resolve(null)
+		})
+	})
+}
+
+/**
+ * 车站车次时刻 —— 该站当天办理的全部车次
+ * GET /api/v3/stationTrains?station={电报码}
+ *
+ * 返回：{ success, station, date, total, data: [{ station_train_code,
+ *        start_station_name, end_station_name, start_time, arrive_time,
+ *        stopover_time, train_style, bureau_code, ... }] }
+ *
+ * @param {string} telecode 电报码
+ * @returns {Promise<Object|null>}
+ */
+export function getStationTrains(telecode) {
+	const tc = String(telecode || '').trim().toUpperCase()
+	if (!tc) return Promise.resolve(null)
+	return new Promise((resolve) => {
+		uni.request({
+			url: NEXT_BASE + '/stationTrains?station=' + encodeURIComponent(tc),
+			responseType: 'text',
+			dataType: 'text',
+			timeout: 30000,
+			success: (r) => {
+				try {
+					const res = typeof r.data === 'string' ? JSON.parse(r.data) : r.data
+					resolve(res && res.success ? res : null)
+				} catch (e) {
+					resolve(null)
+				}
+			},
+			fail: () => resolve(null)
+		})
+	})
+}
+
+/**
+ * 车站查询 —— 按电报码取车站信息
+ *   新源：/api/v3/station?telecode={电报码}
+ *   RailGo：data.railgo.zenglingkun.cn/api/station/query?telecode={电报码}
+ *
+ * 两者返回字段一致：telecode / name / city / province / bureau / belong /
+ * pinyin / pinyinTriple / type（如 ['客','高']）。
+ * 新源没有 trainList、sameCityStationList（页面未用到）。
+ *
+ * @param {string} telecode 电报码
+ * @returns {Promise<Object|null>}
+ */
+export function getStationByTelecode(telecode) {
+	const tc = String(telecode || '').trim().toUpperCase()
+	if (!tc) return Promise.resolve(null)
+	const url = currentSource() === 'railgo'
+		? RAILGO_DATA_BASE + '/api/station/query?telecode=' + encodeURIComponent(tc)
+		: NEXT_BASE + '/station?telecode=' + encodeURIComponent(tc)
+	return new Promise((resolve) => {
+		uni.request({
+			url,
+			responseType: 'text',
+			dataType: 'text',
+			timeout: 15000,
+			success: (r) => {
+				try {
+					const res = typeof r.data === 'string' ? JSON.parse(r.data) : r.data
+					// 新源把车站放在 res.data，RailGo 同样在 res.data
+					const d = (res && res.data) || null
+					resolve(d && d.telecode ? d : null)
+				} catch (e) {
+					resolve(null)
+				}
+			},
+			fail: () => resolve(null)
+		})
+	})
+}
+
+/**
+ * 车次预选 —— 按关键词联想车次
+ *   新源：/api/v3/preselectTrain?keyword={关键词}
+ *   RailGo：data.railgo.zenglingkun.cn/api/train/preselect?keyword={关键词}
+ * 两者请求方式与返回一致：字符串数组，如 ['G1','G10','G100/G97', ...]
+ *
+ * @param {string} keyword
+ * @returns {Promise<string[]>}
+ */
+export function preselectTrain(keyword) {
+	const kw = String(keyword || '').trim()
+	if (!kw) return Promise.resolve([])
+	const base = currentSource() === 'railgo'
+		? RAILGO_DATA_BASE + '/api/train/preselect'
+		: NEXT_BASE + '/preselectTrain'
+	return new Promise((resolve) => {
+		uni.request({
+			url: base + '?keyword=' + encodeURIComponent(kw),
+			responseType: 'text',
+			dataType: 'text',
+			timeout: 15000,
+			success: (r) => {
+				try {
+					const d = typeof r.data === 'string' ? JSON.parse(r.data) : r.data
+					resolve(Array.isArray(d) ? d.filter(x => typeof x === 'string') : [])
+				} catch (e) {
+					resolve([])
+				}
+			},
+			fail: () => resolve([])
+		})
+	})
+}
+
+/**
+ * RailLog 车站评价
+ * GET https://api.raillog.top/api/entities/station/{车站名}/reviews
+ *
+ * 与万花筒自己的评价分开：本函数只取 RailLog 侧的数据，
+ * 在评价列表里排在万花筒评价之后展示。
+ *
+ * ⚠️ RailLog 未返回 CORS 头，H5 端浏览器会拦截该请求，
+ * 因此网页版拿不到 RailLog 评价（App 端不受同源策略限制，正常显示）。
+ * 调用方需容忍失败：拿不到时只是不展示 RailLog 部分。
+ *
+ * @param {string} stationName 车站中文名（如「北京南」）
+ * @returns {Promise<Array>}
+ */
+export function getRailLogStationReviews(stationName) {
+	const name = String(stationName || '').trim()
+	if (!name) return Promise.resolve([])
+	return new Promise((resolve, reject) => {
+		uni.request({
+			url: 'https://api.raillog.top/api/entities/station/' + encodeURIComponent(name) + '/reviews',
+			method: 'GET',
+			timeout: 15000,
+			header: { Accept: 'application/json' },
+			success: (res) => {
+				const d = res && res.data
+				if (Array.isArray(d)) resolve(d)
+				else resolve([])
+			},
+			fail: reject
+		})
+	})
+}
+
+/**
+ * 车站评价：读取该车站的全部评价
+ * GET /api/v3/station/getEvaluate?station={电报码}
+ *
+ * ⚠️ 非公开接口，不得写入对外接口清单与文档。
+ *
+ * @param {string} station 车站电报码，如 BJP
+ * @returns {Promise<Array>} 评价数组
+ */
+export function getStationEvaluate(station) {
+	return new Promise((resolve, reject) => {
+		uni.request({
+			url: endpointUrl('getStationEvaluate', resolveBase('getStationEvaluate')),
+			data: { station: String(station || '') },
+			method: 'GET',
+			timeout: 15000,
+			success: (res) => {
+				const d = res && res.data
+				if (Array.isArray(d)) resolve(d)
+				else if (d && Array.isArray(d.data)) resolve(d.data)
+				else resolve([])
+			},
+			fail: reject
+		})
+	})
+}
+
+/**
+ * 车站评价：提交一条评价
+ * POST /api/v3/station/putEvaluate
+ *
+ * ⚠️ 非公开接口，不得写入对外接口清单与文档。
+ *
+ * @param {object} p
+ *   station 车站电报码
+ *   type    方面（车站服务 / 交通接驳 / 换乘体验）
+ *   star    星级 0~5
+ *   context 正文
+ * @returns {Promise<any>}
+ */
+export function putStationEvaluate(p) {
+	const body = p || {}
+	return new Promise((resolve, reject) => {
+		uni.request({
+			url: endpointUrl('putStationEvaluate', resolveBase('putStationEvaluate')),
+			data: {
+				station: String(body.station || ''),
+				type: String(body.type || ''),
+				star: Number(body.star) || 0,
+				context: String(body.context || '')
+			},
+			method: 'POST',
+			header: { 'Content-Type': 'application/json' },
+			timeout: 20000,
+			success: (res) => {
+				if (res.statusCode >= 200 && res.statusCode < 300) resolve(res.data)
+				else reject(new Error('提交失败（' + res.statusCode + '）'))
+			},
+			fail: reject
+		})
+	})
+}
+
+/**
+ * 版本更新列表
+ * GET /api/v3/update/getUpdateInfo/list
+ *
+ * 返回按版本号从新到旧排列的数组，每项：
+ *   { ver: 1200, verName: '1.2.0', changeLog: '...',
+ *     app: { android: url|'--', ios: url|'--', windows: ..., macros: ... } }
+ * 某端未提供安装包时对应字段为 '--'。
+ *
+ * @returns {Promise<Array>}
+ */
+export function getUpdateList() {
+	return new Promise((resolve, reject) => {
+		uni.request({
+			url: NEXT_BASE + '/update/getUpdateInfo/list',
+			method: 'GET',
+			timeout: 15000,
+			success: (res) => {
+				const d = res && res.data
+				if (Array.isArray(d)) {
+					resolve(d)
+				} else {
+					reject(new Error('更新列表格式异常'))
+				}
+			},
+			fail: reject
+		})
+	})
+}
+
+/**
+ * 随机车次（RailGo）—— 原为纪念车票定制
+ * GET data.railgo.zenglingkun.cn/api/lucky
+ * 返回：{ number, fromStation: {name}, toStation: {name}, departTime }
+ *
+ * @returns {Promise<{trainNo:string, startStation:string, endStation:string, departTime:string}|null>}
+ */
+export function getLuckyTrain() {
+	return new Promise((resolve) => {
+		uni.request({
+			url: RAILGO_DATA_BASE + '/api/lucky',
+			responseType: 'text',
+			dataType: 'text',
+			timeout: 15000,
+			success: (r) => {
+				try {
+					const d = typeof r.data === 'string' ? JSON.parse(r.data) : r.data
+					if (!d || !d.number) return resolve(null)
+					resolve({
+						trainNo: d.number,
+						startStation: (d.fromStation && d.fromStation.name) || '',
+						endStation: (d.toStation && d.toStation.name) || '',
+						departTime: d.departTime || ''
+					})
+				} catch (e) {
+					resolve(null)
+				}
+			},
+			fail: () => resolve(null)
+		})
+	})
+}
+
+/**
+ * 算路器（RailGo）—— 按途经站推算线路
+ * POST /api/v2/resolveTimetable?fromStation=&toStation=
+ * body: { stops: [{ station: "站名" }, ...] }  至少两站
+ *
+ * 返回：segments（分段线路）、stations/stationMileages（沿线站与里程）、
+ *       points（线路几何 [lat, lng]）、totalMileageKm、trackCoverage 等。
+ * 适配成算路器页面期望的结构（与 getStationRoute 同构）。
+ *
+ * @param {string} from 起点站
+ * @param {string} to   终点站
+ * @param {string[]} [stops] 途经站（不含起讫点时自动补在两端）
+ */
+export function resolveTimetable(from, to, stops) {
+	const mid = Array.isArray(stops) ? stops.filter(Boolean) : []
+	// 起讫点必须都在 stops 里，否则服务端会报错
+	const list = [from, ...mid.filter(s => s !== from && s !== to), to]
+	const body = { stops: list.map(s => ({ station: s })) }
+	const url = 'https://next.railgo.zenglingkun.cn/api/v2/resolveTimetable'
+		+ '?fromStation=' + encodeURIComponent(from)
+		+ '&toStation=' + encodeURIComponent(to)
+
+	return new Promise((resolve) => {
+		uni.request({
+			url,
+			method: 'POST',
+			header: { 'Content-Type': 'application/json' },
+			data: body,
+			responseType: 'text',
+			dataType: 'text',
+			timeout: 90000,
+			success: (r) => {
+				try {
+					const res = typeof r.data === 'string' ? JSON.parse(r.data) : r.data
+					if (!res || !res.success) {
+						return resolve({
+							ok: false,
+							error: (res && res.msg) || '算路失败',
+							hint: ''
+						})
+					}
+					resolve(adaptResolve(res.data || {}, from, to))
+				} catch (e) {
+					resolve({ ok: false, error: '算路结果解析失败', hint: '' })
+				}
+			},
+			fail: () => resolve({ ok: false, error: '网络异常，请稍后重试', hint: '' })
+		})
+	})
+}
+
+/**
+ * RailGo 算路结果 → 算路器页面结构
+ *   points 是 [lat, lng]，页面与高德静态图要 [lng, lat]，此处统一换序
+ */
+function adaptResolve(d, from, to) {
+	const stations = d.stations || []
+	const mileages = d.stationMileages || []
+	// 沿线站点：里程升序（服务端已排好），补上 km 字段
+	const list = stations.map((name, i) => ({
+		code: '',
+		name,
+		km: Number(mileages[i] || 0)
+	}))
+	// 线路几何：RailGo 给 [lat, lng]，这里转成 GeoJSON 的 [lng, lat]
+	const coords = (d.points || []).map(p => (Array.isArray(p) ? [Number(p[1]), Number(p[0])] : null)).filter(Boolean)
+	return {
+		ok: true,
+		source: 'railgo',
+		from: { name: from },
+		to: { name: to },
+		distance: {
+			kilometers: Number(d.totalMileageKm || 0),
+			meters: Number(d.totalMileageKm || 0) * 1000
+		},
+		stationCount: list.length,
+		stations: list,
+		geometry: { type: 'LineString', coordinates: coords },
+		nodeCount: Number(d.pointCount || coords.length),
+		kmPlan: null,
+		ferry: { hasFerry: false, km: 0, segments: [] },
+		segments: d.segments || [],
+		inferenceLog: d.inferenceLog || [],
+		trackCoverage: d.trackCoverage,
+		missingLegs: d.missingLegs || [],
+		warnings: []
+	}
+}
+
+/**
  * 车站开售时间 —— 自有数据源
  * GET /api/v3/stationSaleTimeInfo   （返回全部车站，约 3149 条 / 800KB，忽略入参）
  *
@@ -587,6 +1216,16 @@ export const BUREAU_SHORT_NAMES = {
 	U: '广东城际', V: '太局', W: '成局', X: '港铁',
 	Y: '西局', Z: '宁局'
 }
+
+/**
+ * 路局中文名 → 代码
+ * static/bureaus 下的 logo 以代码命名（App 打包不接受中文文件名）
+ * 例：'北京局' → 'P'，对应 /static/bureaus/P.jpg
+ */
+export const BUREAU_CODES = Object.keys(BUREAU_NAMES).reduce((acc, code) => {
+	acc[BUREAU_NAMES[code]] = code
+	return acc
+}, {})
 
 /**
  * 路局备注（号段来历等，供设置页/文档展示）
@@ -644,6 +1283,14 @@ export function formatSaleTime(t) {
  */
 export function getTrainInfoByDate(train, date) {
 	const day = String(date || '').replace(/-/g, '')
+	// RailGo 源：复用 emu/query（已带日期过滤），返回结构由适配器统一
+	if (currentSource() === 'railgo') {
+		return getTrainData('train', train, date).then(r => {
+			const one = (r && r.single) || (r && r.list && r.list[0])
+			if (!one || !one.trainSet) return null
+			return { trainSet: one.trainSet, date: one.date || day, dateUsed: one.date || day }
+		})
+	}
 	let url = NEXT_BASE + '/emu?train=' + encodeURIComponent(train)
 	if (/^\d{8}$/.test(day)) url += '&date=' + day
 	return new Promise((resolve) => {
@@ -698,6 +1345,10 @@ export function todayStr() {
  * @returns {Promise<{list: Array, single: Object|null}>}
  */
 export function getTrainData(mode, value, date) {
+	// RailGo 源：统查 emu/query，返回体由 emuQuery 适配器转成 { list, single }
+	if (currentSource() === 'railgo') {
+		return requestEndpoint('emuQuery', { keyword: value, date }, { mode })
+	}
 	const key = mode === 'emu' ? 'tn' : 'train'
 	const day = String(date || '').replace(/-/g, '')
 	let url = NEXT_BASE + '/emu?' + key + '=' + encodeURIComponent(value)
@@ -723,6 +1374,44 @@ export function getTrainData(mode, value, date) {
 			fail: () => resolve({ list: [], single: null })
 		})
 	})
+}
+
+/**
+ * 查询某车次在指定车站的发车时间
+ *
+ * 二维码里不含发车时间（那是时刻表数据），扫码导入时用它补全。
+ * 走车次时刻表接口，在 stops 里定位发车站，取 depart_time；
+ * 始发站没有 depart_time 时退用 arrive_time。
+ *
+ * @param {string} train  车次号，如 C7680
+ * @param {string} date   乘车日期（当前不参与查询，保留参数位）
+ * @param {string} station 车站名，如 珠海（可带「站」字）
+ * @returns {Promise<string>} 'HH:MM'，取不到返回空串
+ */
+export async function getTrainDepartTime(train, date, station) {
+	const tn = String(train || '').trim()
+	if (!tn) return ''
+	try {
+		// 注意：该接口带 date 时会返回 code -3（票面日期往往超出可查范围），
+		// 不传日期走最新时刻表，发车时间对固定车次是稳定的。
+		const r = await getTrainTimeTable(tn, '')
+		const d = (r && r.code === 0 && r.data) ? r.data : null
+		const stops = (d && d.stops) || []
+		if (!stops.length) return ''
+		const norm = (v) => String(v || '').replace(/站$/, '').trim()
+		const want = norm(station)
+		// 定位发车站；找不到时退回第一站（始发）
+		let stop = stops[0]
+		if (want) {
+			const hit = stops.find((x) => norm(x.station_name) === want)
+			if (hit) stop = hit
+			else return ''
+		}
+		const t = String(stop.depart_time || stop.arrive_time || '').trim()
+		return /^\d{1,2}:\d{2}$/.test(t) ? t : ''
+	} catch (e) {
+		return ''
+	}
 }
 
 /**
@@ -774,8 +1463,13 @@ export function carInfoUrl(trainSet) {
 	return `${RAILWAY_ASSET_BASE}/${encodeURIComponent(carModelOf(trainSet))}/carInfo.json`
 }
 
-/** 列车大图地址 */
+/**
+ * 列车大图地址
+ * RailGo 源没有可拼的固定路径（图片地址由 getCoachPic 返回），返回空串，
+ * 由调用方使用 getTrainSetInfo 得到的 carPic。
+ */
 export function carPicUrl(trainSet) {
+	if (currentSource() === 'railgo') return ''
 	return `${RAILWAY_ASSET_BASE}/${encodeURIComponent(carModelOf(trainSet))}/carPic.png`
 }
 
@@ -897,9 +1591,15 @@ export function cateringImageUrl(pictureUrl) {
  * @param {string} trainSet 车组号，如 CR400BF-A-5061
  * @returns {Promise<{info: Array, diagrams: string[], carPic: string}>}
  */
-export async function getTrainSetInfo(trainSet) {
+export async function getTrainSetInfo(trainSet, trainNo) {
 	const set = String(trainSet || '').trim()
 	if (!set) return { info: [], diagrams: [], carPic: '', formation: 0 }
+
+	// RailGo 源：一次 getCoachPic 就能拿到资料 + 车厢图 + 外观图
+	// 该接口只认车次号，故优先传 trainNo
+	if (currentSource() === 'railgo') {
+		return railgoTrainSetInfo(trainNo || set)
+	}
 
 	// carInfo.json 同时提供资料与编组节数，只请求一次
 	const info = await fetchCarInfo(set)
@@ -917,6 +1617,67 @@ export async function getTrainSetInfo(trainSet) {
 		carPic: carPicUrl(set),
 		formation: count || 0
 	}
+}
+
+/**
+ * RailGo 车组资料：GET rg-api.zenglingkun.cn/api/v2/getCoachPic?train={车次号}
+ *
+ * 注意：该接口只认车次号（train），传车组号会返回空的 coachPicList。
+ *
+ * 返回 data：
+ *   carInfo           车组资料（与自有 carInfo.json 同构，item.pictureUrl 是完整 URL）
+ *   coachPicList      车厢图，长度即编组节数
+ *   carPic            列车外观大图
+ *   coachDetailPicList 车厢内部详情图
+ *   carCode / carType / trainStyle
+ *
+ * 适配成与自有源相同的 { info, diagrams, carPic, formation }。
+ * @param {string} query 车次号（RailGo 只认车次号）
+ */
+function railgoTrainSetInfo(query) {
+	return new Promise((resolve) => {
+		uni.request({
+			url: RAILGO_BASE + '/api/v2/getCoachPic?train=' + encodeURIComponent(query),
+			responseType: 'text',
+			dataType: 'text',
+			timeout: 20000,
+			success: (r) => {
+				try {
+					const res = typeof r.data === 'string' ? JSON.parse(r.data) : r.data
+					const d = (res && res.success !== false && res.data) || null
+					if (!d) return resolve({ info: [], diagrams: [], carPic: '', formation: 0 })
+
+					const sortByOrder = (arr) => (Array.isArray(arr) ? arr.slice() : [])
+						.sort((a, b) => (a.picOrder || 0) - (b.picOrder || 0))
+
+					// 资料：pictureUrl 已是完整地址，直接可用
+					const info = sortByOrder(d.carInfo)
+					// 车厢图：每条一个 URL，长度就是编组节数
+					const diagrams = sortByOrder(d.coachPicList)
+						.map(x => x.pictureUrl)
+						.filter(Boolean)
+					// 编组节数：优先用车厢图数量，其次读「列车编组」字段
+					let formation = diagrams.length || formationOfInfo(info) || 0
+					// 注意：这里必须用本函数的参数 query，不能误用外层的 set
+					if (formation) formationCache[carModelOf(query)] = formation
+
+					resolve({
+						info,
+						diagrams,
+						carPic: d.carPic || '',
+						formation,
+						// RailGo 额外提供：车厢内部详情图、车型
+						detailPics: sortByOrder(d.coachDetailPicList),
+						carType: d.carType || '',
+						carCode: d.carCode || ''
+					})
+				} catch (e) {
+					resolve({ info: [], diagrams: [], carPic: '', formation: 0 })
+				}
+			},
+			fail: () => resolve({ info: [], diagrams: [], carPic: '', formation: 0 })
+		})
+	})
 }
 
 /** 拉 carInfo.json，按 picOrder 排序；失败返回空数组 */
@@ -1011,8 +1772,9 @@ export async function getTrainDetail(train, date, onPartial) {
 	// 不在主流程里做，由页面单独调用 getPlatformMap() 异步补充。
 
 	// 该车组担当的全部车次（独立补充，不阻塞主体）
+	// 必须带上查询日期：RailGo 返回的是多日运行记录，不传日期会混在一起
 	if (result.trainSet) {
-		result.trainSetTrains = await getTrainsOfTrainSet(result.trainSet)
+		result.trainSetTrains = await getTrainsOfTrainSet(result.trainSet, day)
 	}
 
 	return result
@@ -1111,15 +1873,24 @@ export default {
 	getMapLine,
 	getLineTrains,
 	getStationInfo,
-	queryTicketCheck,
 	getRailwayIndex,
 	getRailwayGeoJSON,
 	getAmapStaticMap,
 	wgs84ToGcj02,
 	getStationRoute,
+	getLuckyTrain,
+	getUpdateList,
+	getStationEvaluate,
+	getRailLogStationReviews,
+	putStationEvaluate,
+	preselectTrain,
+	getStationByTelecode,
+	getStationTrains,
+	getAllLocate,
 	getStationSaleTimeInfo,
 	formatSaleTime,
 	BUREAU_NAMES,
+	BUREAU_CODES,
 	BUREAU_SHORT_NAMES,
 	BUREAU_NOTES,
 	bureauName,

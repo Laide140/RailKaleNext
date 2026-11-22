@@ -9,19 +9,55 @@
 </template>
 
 <script>
+	import { t as $t } from '@/common/i18n.js'
+
 	export default {
+		props: {
+			/** 当前激活的 tab（页面传入，覆盖自动探测） */
+			active: { type: String, default: '' }
+		},
 		data() {
 			return {
-				tabs: [
-					{ icon: 'fa-home', label: '首页', page: 'home' },
-					{ icon: 'fa-map', label: '路网地图', page: 'rail-network-map' },
-					{ icon: 'fa-user', label: '我的', page: 'mine' },
-				],
-				activeTab: 'home'
+				activeTab: 'home',
+				localeTick: 0   // 语言切换后递增，触发标签重新计算
 			}
 		},
-		mounted() { this.updateActiveTab() },
+		computed: {
+			/**
+			 * 底栏标签
+			 *
+			 * 放在 computed 而不是 data 里：data 只在组件创建时求值一次，
+			 * 切换语言后不会更新。
+			 */
+			tabs() {
+				void this.localeTick
+				return [
+					{ icon: 'fa-home', label: $t('tabbar.home'), page: 'home' },
+					{ icon: 'fa-map', label: $t('feature.railNetworkMap'), page: 'rail-network-map' },
+					{ icon: 'fa-user', label: $t('tabbar.mine'), page: 'mine' }
+				]
+			}
+		},
+		mounted() {
+			if (this.active) this.activeTab = this.active
+			this.updateActiveTab()
+			uni.$on('locale-changed', this.onLocaleChange)
+		},
+		onShow() {
+			// 页面再次显示时按当前语言刷新标签（切换语言后回到首页也能更新）
+			this.localeTick++
+			this.updateActiveTab()
+		},
+		watch: {
+			active(v) { if (v) this.activeTab = v }
+		},
+		beforeDestroy() {
+			uni.$off('locale-changed', this.onLocaleChange)
+		},
 		methods: {
+			onLocaleChange() {
+				this.localeTick++
+			},
 			updateActiveTab() {
 				const pages = getCurrentPages()
 				if (pages.length > 0) {

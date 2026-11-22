@@ -63,6 +63,12 @@
             }
         },
         {
+            "path": "pages/station-query/station-query",
+            "style": {
+                "navigationBarTitleText": "车站查询"
+            }
+        },
+        {
             "path": "pages/sale-time/sale-time",
             "style": {
                 "navigationBarTitleText": "车站开售时间",
@@ -146,6 +152,18 @@
             }
         },
         {
+            "path": "pages/update/update",
+            "style": {
+                "navigationBarTitleText": "版本更新"
+            }
+        },
+        {
+            "path": "pages/raillog/raillog",
+            "style": {
+                "navigationBarTitleText": "RailLog 账户"
+            }
+        },
+        {
             "path": "pages/custom-editor/custom-editor",
             "style": {
                 "navigationBarTitleText": "自定义主页"
@@ -168,9 +186,27 @@
             }
         },
         {
+            "path": "pages/scan-ticket/scan-ticket",
+            "style": {
+                "navigationBarTitleText": "扫码导入行程"
+            }
+        },
+        {
+            "path": "pages/travel-detail/travel-detail",
+            "style": {
+                "navigationBarTitleText": "行程详情"
+            }
+        },
+        {
             "path": "pages/travel-ticket/travel-ticket",
             "style": {
                 "navigationBarTitleText": "行程车票"
+            }
+        },
+        {
+            "path": "pages/partners/partners",
+            "style": {
+                "navigationBarTitleText": "合作伙伴"
             }
         },
         {
@@ -196,11 +232,11 @@
         }
     },
     "tabBar": {
-        "custom": true,
-        "color": "#7A7E83",
-        "selectedColor": "#1a73e8",
-        "borderStyle": "black",
-        "backgroundColor": "#F8F8F8",
+        "custom": false,
+        "color": "#909399",
+        "selectedColor": "#007AFF",
+        "backgroundColor": "#FFFFFF",
+        "borderStyle": "white",
         "list": [
             {
                 "pagePath": "pages/home/home",

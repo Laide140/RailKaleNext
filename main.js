@@ -6,18 +6,19 @@ import { themeStyle } from './common/color.js'
 import Vue from 'vue'
 
 // 全局注册自定义底栏
-import customTabbar from './components/custom-tabbar/custom-tabbar.vue'
-Vue.component('custom-tabbar', customTabbar)
 
 // 全局注册自绘交互组件（替代系统弹框/选择器，保证主题色与浅色风格统一）
 import appModal from './components/app-modal/app-modal.vue'
 import appActionSheet from './components/app-action-sheet/app-action-sheet.vue'
 import appToast from './components/app-toast/app-toast.vue'
 import appDatePicker from './components/app-date-picker/app-date-picker.vue'
+import { t, initLocale, navTitleMixin } from './common/i18n.js'
+import updateBar from './components/update-bar/update-bar.vue'
 Vue.component('app-modal', appModal)
 Vue.component('app-action-sheet', appActionSheet)
 Vue.component('app-toast', appToast)
 Vue.component('app-date-picker', appDatePicker)
+Vue.component('update-bar', updateBar)
 
 Vue.config.productionTip = false
 Vue.prototype.$store = store
@@ -29,6 +30,16 @@ Vue.prototype.toast = function (text, icon, duration) {
 	if (t) return t.show(text, icon, duration)
 	uni.showToast({ title: String(text || ''), icon: icon || 'none', duration: duration || 1800 })
 }
+// ===== 国际化 =====
+// 全局 $t，模板里直接 {{ $t('common.ok') }}
+Vue.prototype.$t = function (key, params) {
+	return t(key, params)
+}
+// 初始化语言（跟随系统，或被设置页的选项覆盖）
+initLocale()
+// 页面 onShow 时按当前语言刷新导航栏标题（pages.json 里是静态中文）
+Vue.mixin(navTitleMixin)
+
 Vue.prototype.dialog = function (opt) {
 	const m = this.$refs && this.$refs.modal
 	if (m) return m.open(opt)
@@ -40,8 +51,8 @@ Vue.prototype.dialog = function (opt) {
 			editable: !!o.editable,
 			placeholderText: o.placeholderText || '',
 			showCancel: o.showCancel !== false,
-			confirmText: o.confirmText || '确定',
-			cancelText: o.cancelText || '取消',
+			confirmText: o.confirmText || t('common.confirm'),
+			cancelText: o.cancelText || t('common.cancel'),
 			success: r => resolve({ confirm: !!r.confirm, content: r.content || '' }),
 			fail: () => resolve({ confirm: false, content: '' })
 		})

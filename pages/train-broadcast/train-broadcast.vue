@@ -1,8 +1,9 @@
 <template>
 	<view class="broadcast" :class="{ 'source-baidu': source === 'baidu' }" :style="themeStyle">
+
 		<!-- 音源选择 -->
 		<view class="section">
-			<text class="section-title">音源</text>
+			<text class="section-title">{{ $t('broadcast.source') }}</text>
 			<!-- 音源分段控件：胶囊滑块平滑滑动 -->
 			<slide-tabs
 				class="source-seg"
@@ -16,7 +17,7 @@
 
 		<!-- 快捷广播语 -->
 		<view class="section">
-			<text class="section-title">快捷用语</text>
+			<text class="section-title">{{ $t('broadcast.quickPhrases') }}</text>
 			<scroll-view class="pills-scroll" scroll-x show-scrollbar="false">
 				<view class="pills-row">
 					<view class="pill" v-for="(item, i) in presets" :key="i" @click="selectPreset(item)">
@@ -31,13 +32,13 @@
 			<textarea
 				class="broadcast-input"
 				v-model="text"
-				placeholder="输入广播内容…"
+				:placeholder="$t('broadcast.placeholder')"
 				:maxlength="500"
 				auto-height
 			/>
 			<view class="input-footer">
 				<text class="char-count">{{ text.length }}/500</text>
-				<text class="clear-btn" v-if="text" @click="text = ''">清空</text>
+				<text class="clear-btn" v-if="text" @click="text = ''">{{ $t('common.clear') }}</text>
 			</view>
 		</view>
 
@@ -64,6 +65,8 @@
 </template>
 
 <script>
+	import { t as $t } from '@/common/i18n.js'
+
 	import { getTrainBroadcastUrl, getBaiduTtsUrl } from '@/service/api.js'
 	import SlideTabs from '@/components/slide-tabs/slide-tabs.vue'
 
@@ -118,7 +121,7 @@
 				if (!this.text.trim()) return
 				this.loading = true
 				this.isError = false
-				this.statusText = '请求中…'
+				this.statusText = $t('msg.requesting')
 
 				try {
 					this.destroyAudio()
@@ -140,10 +143,10 @@
 
 					this.playFromFile(tempPath)
 				} catch (err) {
-					console.error('TTS请求失败', err)
+					console.error($t('msg.ttsRequestFailed'), err)
 					this.loading = false
 					this.isError = true
-					this.statusText = '请求失败'
+					this.statusText = $t('msg.requestFailed')
 				}
 			},
 			playFromFile(filePath) {
@@ -156,24 +159,24 @@
 					this.loading = false
 					this.isPlaying = true
 					this.isError = false
-					this.statusText = '播放中'
+					this.statusText = $t('msg.playing')
 				})
 
 				audio.onEnded(() => {
 					this.isPlaying = false
 					this.isError = false
-					this.statusText = '播放完毕'
+					this.statusText = $t('msg.playFinished')
 					setTimeout(() => {
 						if (!this.isPlaying && !this.isError) this.statusText = ''
 					}, 2000)
 				})
 
 				audio.onError((e) => {
-					console.error('TTS播放错误', JSON.stringify(e))
+					console.error($t('msg.ttsPlayError'), JSON.stringify(e))
 					this.loading = false
 					this.isPlaying = false
 					this.isError = true
-					this.statusText = '播放失败'
+					this.statusText = $t('msg.playFailed')
 				})
 
 				audio.onStop(() => {
@@ -191,7 +194,7 @@
 				this.isPlaying = false
 				this.loading = false
 				this.isError = false
-				this.statusText = '已停止'
+				this.statusText = $t('msg.stopped')
 				setTimeout(() => {
 					if (!this.isPlaying) this.statusText = ''
 				}, 1500)

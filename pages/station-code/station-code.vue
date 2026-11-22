@@ -1,13 +1,14 @@
 <template>
 	<view class="page" :style="themeStyle">
+
 		<!-- 搜索栏 -->
 		<view class="search-box">
-			<input class="search-input" v-model="keyword" placeholder="搜索车站名称或代码" @input="onSearch" />
+			<input class="search-input" v-model="keyword" :placeholder="$t('station.searchPlaceholderCode')" @input="onSearch" />
 			<i class="fas fa-search search-icon"></i>
 		</view>
 
 		<view class="count-bar" v-if="filteredList.length > 0">
-			共 <text class="count-num">{{ filteredList.length }}</text> 个车站
+			{{ $t('common.totalCount', { n: filteredList.length, unit: $t('station.stationCount') }) }}
 		</view>
 
 		<!-- 字母索引 -->
@@ -31,17 +32,19 @@
 		</view>
 
 		<view class="loading-state" v-if="loading">
-			<text>加载中...</text>
+			<text>{{ $t('common.loading') }}</text>
 		</view>
 
 		<view class="empty-state" v-if="!loading && filteredList.length === 0">
-			<text>{{ keyword ? '未找到匹配的车站' : '正在加载车站数据...' }}</text>
+			<text>{{ keyword ? $t('station.noMatch') : $t('station.loadingStations') }}</text>
 		</view>
-	</view>
 		<app-toast ref="toast" />
+	</view>
 </template>
 
 <script>
+	import { t as $t } from '@/common/i18n.js'
+
 	import { getStationCode, parseStationCode } from '@/service/api.js'
 
 	export default {
@@ -76,7 +79,7 @@
 					const raw = await getStationCode()
 					this.allStations = parseStationCode(raw)
 				} catch (err) {
-					this.toast('加载失败')
+					this.toast($t('msg.loadFailed'))
 				} finally {
 					this.loading = false
 				}
@@ -101,7 +104,7 @@
 </script>
 
 <style lang="scss">
-	.page { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif; -webkit-font-smoothing: antialiased;
+	.page { font-family: var(--font); -webkit-font-smoothing: antialiased;
 		min-height: 100vh;
 		background: #f2f2f7;
 		padding: 20rpx;

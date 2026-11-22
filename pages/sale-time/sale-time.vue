@@ -1,12 +1,13 @@
 <template>
 	<view class="page" :style="themeStyle">
+
 		<!-- 搜索框 -->
 		<view class="search-section">
 			<i class="fas fa-search search-icon"></i>
 			<input
 				class="search-input"
 				v-model="keyword"
-				placeholder="输入车站名 / 电报码，如：北京南"
+				:placeholder="$t('station.saleTimePlaceholder')"
 				placeholder-class="search-placeholder"
 				confirm-type="search"
 				@confirm="onSearch"
@@ -18,21 +19,21 @@
 		<!-- 加载中 -->
 		<view class="loading-state" v-if="loading && !list.length">
 			<view class="spinner"></view>
-			<text>正在获取车站开售时间…</text>
+			<text>{{ $t('station.loadingSaleTime') }}</text>
 		</view>
 
 		<view class="error-state" v-else-if="error">
 			<text>{{ error }}</text>
-			<text class="retry" @tap="load(true)">点击重试</text>
+			<text class="retry" @tap="load(true)">{{ $t('common.tapRetry') }}</text>
 		</view>
 
 		<template v-else>
 			<!-- 结果统计 -->
 			<view class="hint" v-if="keyword">
-				找到 <text class="hint-num">{{ filtered.length }}</text> 个车站
+				{{ $t('station.found') }} <text class="hint-num">{{ filtered.length }}</text> {{ $t('station.stationCount') }}
 			</view>
 			<view class="hint" v-else>
-				共收录 <text class="hint-num">{{ list.length }}</text> 个车站 · 输入站名可快速筛选
+				{{ $t('station.totalCollected') }} <text class="hint-num">{{ list.length }}</text> {{ $t('station.stationCountFilter') }}
 			</view>
 
 			<!-- 车站列表 -->
@@ -46,7 +47,7 @@
 						<text class="row-time">{{ fmt(s.sale_time) }}</text>
 						<!-- 无路局归属 = 该站已改名，给出明确标注而非留空 -->
 						<text class="row-bureau" v-if="bureau(s.bureau_code)">{{ bureau(s.bureau_code) }}</text>
-						<text class="row-closed" v-else>已改名</text>
+						<text class="row-closed" v-else>{{ $t('station.renamed') }}</text>
 					</view>
 				</view>
 			</view>
@@ -64,13 +65,15 @@
 
 			<!-- 名词说明 -->
 			<view class="footnote" v-if="list.length">
-				<text>「已改名」指该站已更名，原站名不再对应有效车站。</text>
+				<text>{{ $t('station.renamedHint') }}</text>
 			</view>
 		</template>
 	</view>
 </template>
 
 <script>
+	import { t as $t } from '@/common/i18n.js'
+
 	import { getStationSaleTimeInfo, formatSaleTime, bureauName } from '@/service/api.js'
 
 	const CACHE_KEY = 'station_sale_time_v1'
@@ -128,13 +131,13 @@
 					const res = await getStationSaleTimeInfo()
 					const arr = Array.isArray(res) ? res : []
 					if (!arr.length) {
-						this.error = '未获取到开售时间数据'
+						this.error = $t('msg.noSaleTimeData')
 					} else {
 						this.list = arr
 						this.writeCache(arr)
 					}
 				} catch (e) {
-					this.error = '网络异常，请稍后重试'
+					this.error = $t('msg.networkRetry')
 				} finally {
 					this.loading = false
 				}

@@ -1,19 +1,26 @@
 <template>
 	<view class="page" :style="themeStyle">
+
 		<view class="search-box">
-			<text class="search-label">车次号</text>
-			<input class="search-input" v-model="train" placeholder="如：D190" @confirm="fetchLocation" />
-			<button class="search-btn" @tap="fetchLocation" :loading="loading">定位</button>
+			<text class="search-label">{{ $t('train.trainNo') }}</text>
+			<input class="search-input" v-model="train" :placeholder="$t('train.trainExample2')" @confirm="fetchLocation" />
+			<button class="search-btn" @tap="fetchLocation" :loading="loading">{{ $t('train.locate') }}</button>
+		</view>
+		<!-- 发车日期：跨天车按发车日区分是哪一趟 -->
+		<view class="date-row">
+			<text class="date-label">{{ $t('train.departDate') }}</text>
+			<view class="date-value" @tap="pickDate">{{ shortDate }}</view>
+			<text class="date-hint" v-if="showDateHint">{{ $t('train.crossDayHint') }}</text>
 		</view>
 
 		<view class="live-badge" v-if="polling">
 			<text class="live-dot"></text>
-			<text class="live-text">实时追踪中（2秒/次）</text>
+			<text class="live-text">{{ $t('train.trackingLive') }}</text>
 		</view>
 
 		<view class="loading-state" v-if="loading && !data">
 			<view class="loading-spinner"></view>
-			<text>正在查询列车位置...</text>
+			<text>{{ $t('train.queryingLocate') }}</text>
 		</view>
 
 		<view class="location-info" v-if="data">
@@ -27,33 +34,33 @@
 
 			<view class="info-card">
 				<view class="info-row">
-					<text class="info-label">列车</text>
+					<text class="info-label">{{ $t('train.trainIcon') }}</text>
 					<text class="info-value">{{ data.train }}</text>
 				</view>
 				<view class="info-row" v-if="data.from_station || data.to_station">
-					<text class="info-label">运行区间</text>
+					<text class="info-label">{{ $t('train.runSection') }}</text>
 					<text class="info-value">{{ data.from_station || '?' }} → {{ data.to_station || '?' }}</text>
 				</view>
 				<view class="info-row">
-					<text class="info-label">当前进度</text>
+					<text class="info-label">{{ $t('train.progress') }}</text>
 					<text class="info-value progress-value">{{ data.progress }}</text>
 				</view>
 				<view class="info-row">
-					<text class="info-label">车组号</text>
+					<text class="info-label">{{ $t('train.emuNumber') }}</text>
 					<text class="info-value">{{ emu || '—' }}</text>
 				</view>
 				<view class="info-row" v-if="data.segment">
-					<text class="info-label">本段区间</text>
+					<text class="info-label">{{ $t('train.thisSection') }}</text>
 					<text class="info-value">{{ data.segment.depart_time }} - {{ data.segment.arrive_time }}</text>
 				</view>
 				<view class="info-row">
-					<text class="info-label">状态</text>
+					<text class="info-label">{{ $t('common.status') }}</text>
 					<text class="info-value">{{ data.station ? (data.station + ' ' + data.progress) : (statusText) }}</text>
 				</view>
 			</view>
 
 			<view class="coord-card">
-				<text class="coord-title">当前位置</text>
+				<text class="coord-title">{{ $t('train.currentPos') }}</text>
 				<view class="coord-row">
 					<text>经度: {{ lngFormatted }}</text>
 					<text>纬度: {{ latFormatted }}</text>
@@ -63,31 +70,56 @@
 
 			<view class="loading-mini" v-if="polling && !loading">
 				<view class="mini-spinner"></view>
-				<text>更新中...</text>
+				<text>{{ $t('common.updating') }}</text>
 			</view>
 		</view>
 
 		<view class="empty-state" v-if="!loading && !data && !error">
-			<text>输入车次号查询列车实时位置</text>
+			<text>{{ $t('train.locatePlaceholder') }}</text>
 		</view>
 
 		<view class="error-state" v-if="!loading && error">
 			<text>{{ error }}</text>
-			<text class="retry-text" @tap="fetchLocation" v-if="error">点击重试</text>
+			<text class="retry-text" @tap="fetchLocation" v-if="error">{{ $t('common.tapRetry') }}</text>
 		</view>
-	</view>
 		<app-toast ref="toast" />
+		<app-modal ref="modal" />
+		<app-date-picker ref="datePick" />
+	</view>
 </template>
 
 <script>
-	import { getTrainLocate, getTrainSetOfTrain } from '@/service/api.js'
+	import { t as $t } from '@/common/i18n.js'
+
+	import { getTrainLocate, getTrainSetOfTrain, todayStr } from '@/service/api.js'
+	import { askRelayTrain } from '@/common/train-relay.js'
 	import { getKey } from '@/common/keys.js'
 
 	export default {
 		data() {
-			return { train: '', loading: false, data: null, error: '', polling: false, _pollTimer: null, emu: '' }
+			return {
+				train: '',
+				date: todayStr(),
+				loading: false,
+				data: null,
+				error: '',
+				polling: false,
+				_pollTimer: null,
+				emu: ''
+			}
 		},
 		computed: {
+			// 日期显示：今年省略年份
+			shortDate() {
+				const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(this.date || '')
+				if (!m) return this.date || $t('travel.pickDate')
+				return m[1] === String(new Date().getFullYear())
+					? $t('date.md', { m: +m[2], d: +m[3] }) : `${m[1]}-${m[2]}-${m[3]}`
+			},
+			// 当前时刻是凌晨时提示：跨天车可能是昨天发的
+			showDateHint() {
+				return new Date().getHours() < 6
+			},
 			statusClass() {
 				if (!this.data) return ''
 				if (this.data.status === 'running') return 'status-running'
@@ -102,9 +134,9 @@
 			},
 			statusText() {
 				if (!this.data) return ''
-				if (this.data.status === 'running') return '运行中'
-				if (this.data.status === 'arrived') return '已到达'
-				return '等待中'
+				if (this.data.status === 'running') return $t('msg.running')
+				if (this.data.status === 'arrived') return $t('msg.arrived')
+				return $t('msg.waiting')
 			},
 			lngFormatted() {
 				if (!this.data || !this.data.position) return ''
@@ -130,11 +162,21 @@
 			this.stopPolling()
 		},
 		methods: {
+			async pickDate() {
+				const v = await this.datePick({ value: this.date, title: $t('train.departDate') })
+				if (!v || v === this.date) return
+				this.date = v
+				// 日期变了，重新定位
+				if (this.train.trim()) this.fetchLocation()
+			},
 			async fetchLocation() {
 				if (!this.train.trim()) {
-					this.toast('请输入车次号')
+					this.toast($t('msg.enterTrainNo'))
 					return
 				}
+				// 调图前后车次可能不一致，先确认是否改查
+				const fixed = await askRelayTrain(this, this.train.trim(), this.date)
+				if (fixed !== this.train.trim()) this.train = fixed
 				this.stopPolling()
 				this.loading = true
 				this.error = ''
@@ -152,22 +194,22 @@
 			async query() {
 				var t = this.train.trim()
 				try {
-					var res = await getTrainLocate(t)
+					var res = await getTrainLocate(t, this.date)
 					if (res.code === 0 && res.data) {
 						this.data = res.data
 						this.error = ''
 						this.startPolling()
 					} else if (res.code === 0 && !res.data) {
 						this.stopPolling()
-						this.error = '列车已到达终点或尚未发车'
+						this.error = $t('msg.trainEnded')
 						this.data = null
 					} else {
 						this.stopPolling()
-						this.error = res.msg || '查询失败'
+						this.error = res.msg || $t('msg.queryFailed')
 					}
 				} catch (err) {
 					this.stopPolling()
-					if (!this.data) this.error = '网络异常，请稍后重试'
+					if (!this.data) this.error = $t('msg.networkRetry')
 				}
 			},
 
@@ -192,7 +234,27 @@
 </script>
 
 <style lang="scss">
-	.page { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif; -webkit-font-smoothing: antialiased; min-height: 100vh; background: #f2f2f7; padding: 20rpx; }
+	.page { font-family: var(--font); -webkit-font-smoothing: antialiased; min-height: 100vh; background: #f2f2f7; padding: 20rpx; }
+	/* 发车日期行 */
+	.date-row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		background: var(--card);
+		border-radius: 12px;
+		padding: 10px 14px;
+		margin-bottom: 12px;
+		box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+	}
+	.date-label { font-size: 13px; color: var(--secondary); }
+	.date-value {
+		font-size: 15px;
+		font-weight: 600;
+		color: var(--theme-text);
+		font-variant-numeric: tabular-nums;
+	}
+	.date-hint { margin-left: auto; font-size: 11px; color: var(--secondary); }
+
 	.search-box { background: rgba(255,255,255,0.8); backdrop-filter: blur(20px); border-radius: 14px; padding: 30rpx; display: flex; align-items: center; box-shadow: 0 2rpx 12rpx rgba(0,0,0,0.06); gap: 20rpx; }
 	.search-label { font-size: 28rpx; color: #333; font-weight: bold; flex-shrink: 0; }
 	.search-input { flex: 1; font-size: 30rpx; color: #333; padding: 16rpx 20rpx; background: #f5f7fa; border-radius: 12rpx; }

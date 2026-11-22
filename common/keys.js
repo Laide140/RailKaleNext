@@ -18,9 +18,9 @@ const BUILTIN_DEFAULTS = {
 
 // 密钥元信息，供设置页展示（label 标明平台与用途）
 export const KEY_DEFS = [
-	{ id: 'amap', label: '高德地图 · Web服务', desc: '车次定位 / 静态地图（REST API）' },
-	{ id: 'amap_js', label: '高德地图 · JS API', desc: '路网地图加载（网页端）' },
-	{ id: 'amap_sec', label: '高德地图 · JS安全码', desc: '路网地图 JS 安全密钥' }
+	{ id: 'amap', label: '高德地图 · Web服务', labelKey: 'key.amap', descKey: 'key.amapDesc' },
+	{ id: 'amap_js', label: '高德地图 · JS API', labelKey: 'key.amapJs', descKey: 'key.amapJsDesc' },
+	{ id: 'amap_sec', label: '高德地图 · JS安全码', labelKey: 'key.amapSec', descKey: 'key.amapSecDesc' }
 ]
 
 // 从本地配置文件读取

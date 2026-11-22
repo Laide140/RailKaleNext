@@ -1,13 +1,114 @@
 <script>
-	import { applyTheme } from '@/common/settings.js'
+	import { applyTheme, applyUiFont } from '@/common/settings.js'
+	import { updateNavigationTitles, updateTabBarText } from '@/common/i18n.js'
+	// #ifdef APP-PLUS
+	import { syncCurrentIcon } from '@/common/app-icon.js'
+	import { completeAuth as completeOAuth } from '@/common/raillog-oauth.js'
+	// #endif
+
+	/**
+	 * RailLog 授权相关（模块级，不依赖组件 this）
+	 *
+	 * 放在组件外而非 methods 里：App.vue 的生命周期钩子在部分基座上
+	 * 拿到的 this 并不是可靠的组件实例，调用 methods 会报
+	 * “this.xxx is not a function”。
+	 */
+	let oauthBusy = false
+
+	/**
+	 * 取本次唤起 App 的 URL
+	 *
+	 * RailLog 授权完成后会回跳 railkale://oauth/callback?code=...&state=...
+	 * Android 走 newintent，iOS 走 openURL 回调。
+	 */
+	function currentLaunchUrl() {
+		// #ifdef APP-PLUS
+		try {
+			if (plus.os.name === 'Android') {
+				const main = plus.android.runtimeMainActivity()
+				const intent = main.getIntent()
+				plus.android.importClass(intent)
+				const data = intent.getData()
+				return data ? String(plus.android.invoke(data, 'toString')) : ''
+			}
+		} catch (e) {}
+		// #endif
+		return ''
+	}
+
+	/** 监听 scheme 唤起：RailLog 授权完成后回跳回调地址 */
+	function watchOAuthCallback() {
+		// #ifdef APP-PLUS
+		try {
+			plus.globalEvent.addEventListener('newintent', () => {
+				const url = currentLaunchUrl()
+				if (url) tryCompleteOAuth(url)
+			})
+		} catch (e) {}
+		try {
+			plus.globalEvent.addEventListener('resume', () => {
+				const url = currentLaunchUrl()
+				if (url) tryCompleteOAuth(url)
+			})
+		} catch (e) {}
+		// #endif
+	}
+
+	/**
+	 * 用回调地址换取令牌并完成绑定
+	 * @param {string} url 回调地址
+	 */
+	async function tryCompleteOAuth(url) {
+		if (oauthBusy) return
+		oauthBusy = true
+		try {
+			const r = await completeOAuth(url)
+			if (!r) return
+			if (r.ok) {
+				console.log('[RailLog] 授权成功:', r.account && r.account.displayName)
+				uni.$emit('raillog-changed')
+				uni.showToast({ title: '绑定成功', icon: 'success' })
+			} else if (r.msg) {
+				console.log('[RailLog] 授权失败:', r.msg)
+				uni.showToast({ title: r.msg, icon: 'none' })
+			}
+		} catch (e) {
+			console.log('[RailLog] 授权检查失败:', e && e.message)
+		} finally {
+			oauthBusy = false
+		}
+	}
 
 	export default {
 		onLaunch: function() {
 			console.log('铁路万花筒 App Launch');
+			// 语言切换后刷新导航栏标题
+			try {
+				uni.$on('locale-changed', () => {
+					setTimeout(() => { updateNavigationTitles(); updateTabBarText() }, 50)
+				})
+			} catch (e) {}
 			// 应用持久化的主题色
 			if (this.$store && this.$store.state.settings) {
 				applyTheme(this.$store.state.settings.themeColor)
 			}
+			// 监听 RailLog 授权回调（scheme 唤起）
+			watchOAuthCallback()
+			// 冷启动就带着回调地址（App 被授权页拉起）时立即处理
+			setTimeout(() => {
+				const u = currentLaunchUrl()
+				if (u) tryCompleteOAuth(u)
+			}, 600)
+			// 应用持久化的界面字体（刷新后保持选择）
+			if (this.$store && this.$store.state.settings) {
+				applyUiFont(this.$store.state.settings.uiFont || 'default')
+			}
+			// #ifdef APP-PLUS
+			// 校准本地记录的当前图标（以系统实际启用状态为准）。
+			// 注意：这里绝不能禁用主 Activity —— 它是所有 alias 的宿主
+			// 和默认图标入口，禁用会导致应用打不开、系统提示「已卸载」。
+			syncCurrentIcon()
+			// #endif
 		},
 		onShow: function() {
 			console.log('App Show')
@@ -15,10 +116,11 @@
 			if (this.$store && this.$store.state.settings) {
 				applyTheme(this.$store.state.settings.themeColor)
 			}
+			// 从 RailLog 切回来：若存在进行中的授权则尝试取回结果
+			tryCompleteOAuth()
 		},
 		onHide: function() { console.log('App Hide') },
-		globalData: { test: '' },
-		methods: {}
+		globalData: { test: '' }
 	}
 </script>
 
@@ -38,9 +140,9 @@
 		 * 注意：状态色、线路色等「语义色」（车站大屏状态、地图线路、
 		 * 报警/错误提示）不在此列，必须保持各自原值 —— 那是信息，不是配色。
 		 */
-		--blue: #007aff;          /* 主题色（历史变量名，等价于 --theme） */
-		--theme: #007aff;
-		--theme-text: #007aff;    /* 白底上可读的主题色（图标 / 文字） */
+		--blue: #3B7DD8;          /* 主题色（历史变量名，等价于 --theme） */
+		--theme: #3B7DD8;
+		--theme-text: #3B7DD8;    /* 白底上可读的主题色（图标 / 文字） */
 		--theme-strong: #0062cc;
 		--theme-soft: #cce4ff;
 		--theme-softer: #ebf4ff;

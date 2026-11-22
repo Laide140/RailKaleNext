@@ -1,20 +1,21 @@
 <template>
 	<view class="page" :style="themeStyle">
+
 		<view class="search-box">
-			<text class="search-label">车次号</text>
-			<input class="search-input" v-model="train" placeholder="如：G1" @confirm="fetchLineMap" />
-			<button class="search-btn" @tap="fetchLineMap" :loading="loading">查看线路</button>
+			<text class="search-label">{{ $t('train.trainNo') }}</text>
+			<input class="search-input" v-model="train" :placeholder="$t('train.trainExample')" @confirm="fetchLineMap" />
+			<button class="search-btn" @tap="fetchLineMap" :loading="loading">{{ $t('train.viewLine') }}</button>
 		</view>
 
 		<view class="loading-state" v-if="loading">
-			<text>正在加载线路数据...</text>
+			<text>{{ $t('train.loadingLine') }}</text>
 		</view>
 
 		<!-- 线路图 -->
 		<view class="line-section" v-if="lineData">
 			<!-- 车站列表 -->
 			<view class="stations-card">
-				<view class="card-title">途经车站</view>
+				<view class="card-title">{{ $t('train.viaStations') }}</view>
 				<view class="station-list">
 					<view class="station-marker" v-for="(station, index) in stationNames" :key="index">
 						<view class="marker-dot" :class="{ start: index === 0, end: index === stationNames.length - 1 }"></view>
@@ -26,13 +27,13 @@
 
 			<!-- 地图 -->
 			<view class="map-card" v-if="lineData && lineData.train">
-				<view class="card-title">运行线路</view>
+				<view class="card-title">{{ $t('train.runLine') }}</view>
 				<image class="map-image" :src="staticMapUrl" mode="widthFix" v-if="staticMapUrl"></image>
 			</view>
 
 			<!-- 线路详情 -->
 			<view class="segments-card" v-if="lineData && lineData.train">
-				<view class="card-title">线路分段</view>
+				<view class="card-title">{{ $t('train.segments') }}</view>
 				<view class="segment-item" v-for="(seg, name, idx) in lineData.train" :key="idx">
 					<text class="seg-name">{{ name.replace(/-/g, ' → ') }}</text>
 					<text class="seg-points">{{ seg.line ? seg.line.length : 0 }} 个坐标点</text>
@@ -41,13 +42,15 @@
 		</view>
 
 		<view class="empty-state" v-if="!loading && !lineData">
-			<text>输入车次号查看铁路线路图</text>
+			<text>{{ $t('train.lineMapPlaceholder') }}</text>
 		</view>
-	</view>
 		<app-toast ref="toast" />
+	</view>
 </template>
 
 <script>
+	import { t as $t } from '@/common/i18n.js'
+
 	import { getMapLine, getAmapStaticMap } from '@/service/api.js'
 
 	export default {
@@ -97,7 +100,7 @@
 		methods: {
 			async fetchLineMap() {
 				if (!this.train.trim()) {
-					this.toast('请输入车次号')
+					this.toast($t('msg.enterTrainNo'))
 					return
 				}
 				this.loading = true
@@ -107,10 +110,10 @@
 					if (res.success && res.data) {
 						this.lineData = res.data
 					} else {
-						this.toast(res.msg || '查询失败')
+						this.toast(res.msg || $t('msg.queryFailed'))
 					}
 				} catch (err) {
-					this.toast('网络异常')
+					this.toast($t('msg.networkAbnormal'))
 				} finally {
 					this.loading = false
 				}

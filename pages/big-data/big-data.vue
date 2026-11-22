@@ -1,15 +1,16 @@
 <template>
 	<view class="page" :style="themeStyle">
+
 		<view class="hero">
 			<view class="hero-icon">
 				<i class="fas fa-chart-simple"></i>
 			</view>
-			<text class="hero-title">铁路大数据</text>
+			<text class="hero-title">{{ $t('feature.bigData') }}</text>
 		</view>
 
 		<view class="status-card">
 			<i class="fas fa-screwdriver-wrench status-icon"></i>
-			<text class="status-text">功能开发中...敬请期待</text>
+			<text class="status-text">{{ $t('msg.comingSoon') }}</text>
 		</view>
 
 		<bike-scene></bike-scene>
@@ -17,6 +18,8 @@
 </template>
 
 <script>
+	import { t as $t } from '@/common/i18n.js'
+
 	import BikeScene from '@/components/bike-scene/bike-scene.vue'
 
 	export default {

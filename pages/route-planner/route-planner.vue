@@ -1,14 +1,15 @@
 <template>
 	<view class="page" :style="themeStyle">
+
 		<!-- 输入区 -->
 		<view class="form-card">
 			<view class="form-row">
 				<view class="form-item">
-					<text class="form-label">起点站</text>
+					<text class="form-label">{{ $t('train.startStation') }}</text>
 					<input
 						class="form-input"
 						v-model="from"
-						placeholder="如：广州南"
+						:placeholder="$t('train.exampleGzn')"
 						placeholder-class="ph"
 						@confirm="searchRoute"
 					/>
@@ -17,48 +18,49 @@
 					<text>⇄</text>
 				</view>
 				<view class="form-item">
-					<text class="form-label">终点站</text>
+					<text class="form-label">{{ $t('train.endStation') }}</text>
 					<input
 						class="form-input"
 						v-model="to"
-						placeholder="如：北京西"
+						:placeholder="$t('train.exampleBjx')"
 						placeholder-class="ph"
 						@confirm="searchRoute"
 					/>
 				</view>
 			</view>
 			<view class="form-row">
-				<view class="form-item">
-					<text class="form-label">目标里程（可选）</text>
+				<!-- RailGo 数据源不支持指定里程，直接隐藏输入 -->
+				<view class="form-item" v-if="!isRailgo">
+					<text class="form-label">{{ $t('train.targetDistance') }}</text>
 					<input
 						class="form-input"
 						v-model="km"
 						type="number"
-						placeholder="留空 = 最短路径"
+						:placeholder="$t('train.emptyShortest')"
 						placeholder-class="ph"
 					/>
 				</view>
-				<button class="search-btn" @tap="searchRoute" :loading="loading">算 路</button>
+				<button class="search-btn" :class="{ 'btn-full': isRailgo }" @tap="searchRoute" :loading="loading">{{ $t('train.calcRoute') }}</button>
 			</view>
 			<!-- 指定里程模式：大概里程（快）/ 精确里程（慢） -->
-			<view class="form-row ver-row" v-if="km">
-				<text class="form-label ver-label">里程精度</text>
+			<view class="form-row ver-row" v-if="km && !isRailgo">
+				<text class="form-label ver-label">{{ $t('train.distancePrecision') }}</text>
 				<view class="ver-opts">
 					<view
 						class="ver-opt"
 						:class="{ active: ver === 1 }"
 						@tap="ver = 1"
 					>
-						<text class="ver-name">大概里程</text>
-						<text class="ver-desc">快，约 2.5 秒</text>
+						<text class="ver-name">{{ $t('train.approxDistance') }}</text>
+						<text class="ver-desc">{{ $t('train.speedFast') }}</text>
 					</view>
 					<view
 						class="ver-opt"
 						:class="{ active: ver === 2 }"
 						@tap="ver = 2"
 					>
-						<text class="ver-name">精确里程</text>
-						<text class="ver-desc">慢，约 6.5 秒起</text>
+						<text class="ver-name">{{ $t('train.exactDistance') }}</text>
+						<text class="ver-desc">{{ $t('train.speedSlow') }}</text>
 					</view>
 				</view>
 			</view>
@@ -83,8 +85,8 @@
 					（偏差 {{ result.kmPlan.diffKm > 0 ? '+' : '' }}{{ result.kmPlan.diffKm.toFixed(1) }}）
 				</text>
 				<text class="km-plan-tag">
-					{{ result.kmPlan.mode || (result.kmPlan.ver === 2 ? '微调' : '整段') }}
-					· {{ result.kmPlan.reached ? '已达成' : '未达成，已返回最短路' }}
+					{{ result.kmPlan.mode || (result.kmPlan.ver === 2 ? $t('route.fineTune') : $t('route.wholeSegment')) }}
+					· {{ result.kmPlan.reached ? $t('route.reached') : $t('route.notReached') }}
 				</text>
 			</view>
 			<view class="warnings" v-if="result.warnings && result.warnings.length">
@@ -96,7 +98,7 @@
 		<view class="card" v-if="result && result.ok && fullMapUrl">
 			<view class="card-head">
 				<i class="fas fa-route card-icon"></i>
-				<text class="card-title">全线走向</text>
+				<text class="card-title">{{ $t('train.fullLine') }}</text>
 			</view>
 			<image class="route-map" :src="fullMapUrl" mode="widthFix"></image>
 		</view>
@@ -105,7 +107,7 @@
 		<view class="card" v-if="result && result.ok && stations.length">
 			<view class="card-head">
 				<i class="fas fa-train-subway card-icon"></i>
-				<text class="card-title">途经车站</text>
+				<text class="card-title">{{ $t('train.viaStations') }}</text>
 				<text class="card-live">{{ stations.length }} 站</text>
 			</view>
 			<view class="station-list">
@@ -134,13 +136,13 @@
 		<!-- 加载态：指定里程模式要跑几十秒，给出明确说明 -->
 		<view class="empty" v-if="loading">
 			<view class="spinner"></view>
-			<text class="empty-text">{{ km ? '正在规划指定里程线路…' : '正在计算最短路径…' }}</text>
-			<text class="empty-hint" v-if="km">{{ ver === 2 ? '精确里程需反复微调，耗时较长' : '大概里程会遍历大量绕行方案' }}</text>
+			<text class="empty-text">{{ km ? $t('route.planningDistance') : $t('route.calculating') }}</text>
+			<text class="empty-hint" v-if="km">{{ ver === 2 ? $t('route.exactHint') : $t('route.approxHint') }}</text>
 		</view>
 
 		<view class="empty" v-if="!result && !loading && !errorText">
 			<i class="fas fa-route empty-icon"></i>
-			<text class="empty-text">输入起终点站，计算最短走行线路</text>
+			<text class="empty-text">{{ $t('train.routePlaceholder') }}</text>
 		</view>
 
 		<app-toast ref="toast" />
@@ -148,7 +150,9 @@
 </template>
 
 <script>
-	import { getStationRoute, getAmapStaticMap } from '@/service/api.js'
+	import { t as $t } from '@/common/i18n.js'
+
+	import { getStationRoute, resolveTimetable, getAmapStaticMap, currentSource } from '@/service/api.js'
 
 	export default {
 		data() {
@@ -164,6 +168,8 @@
 			}
 		},
 		computed: {
+			// RailGo 数据源不支持指定里程，相关控件隐藏
+			isRailgo() { return currentSource() === 'railgo' },
 			stations() { return (this.result && this.result.stations) || [] },
 			coords() {
 				const g = this.result && this.result.geometry
@@ -215,12 +221,12 @@
 				const f = String(this.from || '').trim()
 				const t = String(this.to || '').trim()
 				if (!f || !t) {
-					this.toast('请输入起点站和终点站')
+					this.toast($t('msg.enterBothStations'))
 					return
 				}
 				const km = String(this.km || '').trim()
 				if (km && !(Number(km) > 0)) {
-					this.toast('目标里程需为正数')
+					this.toast($t('msg.distanceMustBePositive'))
 					return
 				}
 				this.loading = true
@@ -228,19 +234,23 @@
 				this.errorHint = ''
 				this.result = null
 				try {
-					const res = await getStationRoute(f, t, km ? Number(km) : 0, km ? this.ver : 0)
+					// RailGo 源：走 resolveTimetable（POST，body 传途经站），不支持指定里程
+					const railgo = this.isRailgo
+					const res = railgo
+						? await resolveTimetable(f, t)
+						: await getStationRoute(f, t, km ? Number(km) : 0, km ? this.ver : 0)
 					if (!res) {
-						this.errorText = '网络异常，请稍后重试'
+						this.errorText = $t('msg.networkRetry')
 						return
 					}
 					if (res.ok === false) {
-						this.errorText = res.error || '算路失败'
+						this.errorText = res.error || $t('msg.routeFailed')
 						this.errorHint = res.hint || ''
 						return
 					}
 					this.result = res
 				} catch (e) {
-					this.errorText = '网络异常，请稍后重试'
+					this.errorText = $t('msg.networkRetry')
 				} finally {
 					this.loading = false
 				}

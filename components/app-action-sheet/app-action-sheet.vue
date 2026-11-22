@@ -27,6 +27,8 @@
 	 *   const idx = await this.$refs.sheet.pick({ itemList: ['A', 'B'], title: '选择' })
 	 * 返回被点中的下标；取消返回 -1。
 	 */
+	import { t as $t } from '@/common/i18n.js'
+
 	export default {
 		name: 'app-action-sheet',
 		data() {
@@ -34,7 +36,7 @@
 				visible: false,
 				title: '',
 				itemList: [],
-				cancelText: '取消',
+				cancelText: '',
 				_resolve: null
 			}
 		},
@@ -44,7 +46,7 @@
 				const o = opt || {}
 				this.title = o.title || ''
 				this.itemList = o.itemList || []
-				this.cancelText = o.cancelText || '取消'
+				this.cancelText = o.cancelText || $t('common.cancel')
 				this.visible = true
 				return new Promise(resolve => { this._resolve = resolve })
 			},

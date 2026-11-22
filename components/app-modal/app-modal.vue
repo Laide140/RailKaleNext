@@ -27,7 +27,7 @@
 					hover-class="am-hover"
 					@tap="onCancel"
 				>
-					<text>{{ cancelText }}</text>
+					<text>{{ btnCancelText }}</text>
 				</view>
 				<view
 					class="am-btn am-btn-primary"
@@ -35,7 +35,7 @@
 					hover-class="am-hover"
 					@tap="onConfirm"
 				>
-					<text>{{ confirmText }}</text>
+					<text>{{ btnConfirmText }}</text>
 				</view>
 			</view>
 		</view>
@@ -50,6 +50,8 @@
 	 * 用法（代码内）：
 	 *   const ok = await this.$refs.modal.confirm({ title, content })
 	 */
+	import { t as $t } from '@/common/i18n.js'
+
 	export default {
 		name: 'app-modal',
 		props: {
@@ -61,8 +63,8 @@
 				visible: false,
 				title: '',
 				content: '',
-				confirmText: '确定',
-				cancelText: '取消',
+				confirmText: '',
+				cancelText: '',
 				showCancel: true,
 				editable: false,
 				placeholderText: '',
@@ -73,6 +75,9 @@
 			}
 		},
 		computed: {
+			/** 按钮文案：未显式传入时按当前语言取默认值 */
+			btnConfirmText() { return this.confirmText || $t('common.confirm') },
+			btnCancelText() { return this.cancelText || $t('common.cancel') },
 			confirmStyle() {
 				return 'color:' + (this.themeColor || '#007aff') + ';'
 			},
@@ -90,8 +95,8 @@
 				const o = opt || {}
 				this.title = o.title || ''
 				this.content = o.content || ''
-				this.confirmText = o.confirmText || '确定'
-				this.cancelText = o.cancelText || '取消'
+				this.confirmText = o.confirmText || ''
+				this.cancelText = o.cancelText || ''
 				this.showCancel = o.showCancel !== false
 				this.editable = !!o.editable
 				this.placeholderText = o.placeholderText || ''

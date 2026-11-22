@@ -1,0 +1,40 @@
+{
+  "id": "kale-icon",
+  "displayName": "应用图标切换",
+  "version": "1.0.0",
+  "description": "切换 Android 桌面图标（activity-alias）",
+  "keywords": ["图标", "桌面图标", "icon"],
+  "engines": {
+    "HBuilderX": "^3.6.8"
+  },
+  "dcloudext": {
+    "type": "uts"
+  },
+  "uni_modules": {
+    "dependencies": [],
+    "encrypt": [],
+    "platforms": {
+      "cloud": {
+        "tcb": "n",
+        "aliyun": "n",
+        "alipay": "n"
+      },
+      "client": {
+        "Vue": {
+          "vue2": "y",
+          "vue3": "y"
+        },
+        "App": {
+          "app-vue": "y",
+          "app-nvue": "y"
+        },
+        "H5-mobile": {
+          "Safari": "n",
+          "Android Browser": "n",
+          "微信浏览器(Android)": "n",
+          "QQ浏览器(Android)": "n"
+        }
+      }
+    }
+  }
+}

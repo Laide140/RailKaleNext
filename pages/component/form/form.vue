@@ -4,8 +4,8 @@
 		<view class="uni-padding-wrap uni-common-mt">
 			<form @submit="formSubmit" @reset="formReset">
 				<view class="uni-form-item uni-column">
-					<view class="title">姓名</view>
-					<input class="uni-input" name="nickname" placeholder="请输入姓名" />
+					<view class="title">{{ $t('travel.name') }}</view>
+					<input class="uni-input" name="nickname" :placeholder="$t('travel.namePlaceholder')" />
 				</view>
 				<view class="uni-form-item uni-column">
 					<view class="title">性别</view>

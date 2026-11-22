@@ -1,11 +1,12 @@
 <template>
 	<view class="page" :style="themeStyle">
+
 		<view class="search-box">
 			<input class="search-input" v-model="station" placeholder="请输入车站名称，如：上海虹桥" @confirm="search" />
-			<button class="search-btn" @tap="search" :loading="loading">查询</button>
+			<button class="search-btn" @tap="search" :loading="loading">{{ $t('train.queryBtn') }}</button>
 		</view>
 
-		<view class="loading-state" v-if="loading"><text>正在查询...</text></view>
+		<view class="loading-state" v-if="loading"><text>{{ $t('msg.querying') }}</text></view>
 		<view class="error-state" v-if="error"><text>{{ error }}</text></view>
 
 		<view class="result" v-if="result">
@@ -24,9 +25,9 @@
 							<text class="line-name" :class="{ 'has-color': line.color }">{{ line.nodeName }}</text>
 						</view>
 					</view>
-					<view class="line-list empty" v-else><text class="line-name empty-text">暂无线路信息</text></view>
+					<view class="line-list empty" v-else><text class="line-name empty-text">{{ $t('common.noRoute') }}</text></view>
 				</view>
-				<view class="empty-tab" v-if="!nodesOf(ti).length"><text>该分类下暂无信息</text></view>
+				<view class="empty-tab" v-if="!nodesOf(ti).length"><text>{{ $t('msg.noInfoInCategory') }}</text></view>
 			</view>
 			</template>
 			</slide-tabs>
@@ -36,11 +37,13 @@
 			<i class="fas fa-subway empty-icon"></i>
 			<text class="empty-text">输入车站名称查询交通接驳信息</text>
 		</view>
-	</view>
 		<app-toast ref="toast" />
+	</view>
 </template>
 
 <script>
+	import { t as $t } from '@/common/i18n.js'
+
 	import { getStationCode, getStationInfo } from '@/service/api.js'
 	import SlideTabs from '@/components/slide-tabs/slide-tabs.vue'
 
@@ -84,15 +87,15 @@
 
 			async search() {
 				var s = this.station.trim()
-				if (!s) { this.toast('请输入车站名称'); return }
+				if (!s) { this.toast($t('msg.enterStationFullName')); return }
 				this.loading = true; this.error = ''; this.result = null; this.activeTab = 0
 				try {
 					var code = await this.findCode(s)
-					if (!code) { this.error = '未找到该车站'; this.loading = false; return }
+					if (!code) { this.error = $t('msg.stationNotFound'); this.loading = false; return }
 					var res = await this.queryInfo(code)
 					if (res && res.content && res.content.data) this.result = res.content.data
-					else this.error = '未查询到交通接驳信息'
-				} catch(e) { this.error = '查询失败' }
+					else this.error = $t('msg.noTransitInfo')
+				} catch(e) { this.error = $t('msg.queryFailed') }
 				this.loading = false
 			},
 
@@ -117,7 +120,7 @@
 </script>
 
 <style lang="scss">
-	.page { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif; -webkit-font-smoothing: antialiased; min-height: 100vh; background: #f2f2f7; padding: 20rpx; }
+	.page { font-family: var(--font); -webkit-font-smoothing: antialiased; min-height: 100vh; background: #f2f2f7; padding: 20rpx; }
 	.search-box { background: rgba(255,255,255,0.8); backdrop-filter: blur(20px); border-radius: 14px; padding: 24rpx; display: flex; align-items: center; gap: 16rpx; box-shadow: 0 2rpx 12rpx rgba(0,0,0,0.06); margin-bottom: 20rpx; }
 	/* uni-app 的 input 需显式高度，否则会被压扁 */
 	.search-input { flex: 1; padding: 0 20rpx; background: #f5f7fa; border-radius: 12rpx; font-size: 28rpx; height: 84rpx; line-height: 84rpx; box-sizing: border-box; color: var(--label); }

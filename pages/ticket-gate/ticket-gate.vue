@@ -1,15 +1,16 @@
 <template>
 	<view class="page" :style="themeStyle">
+
 		<view class="form-card">
 			<view class="form-group">
-				<text class="form-label">车次号</text>
-				<input class="form-input" v-model="trainNum" placeholder="如：G1" />
+				<text class="form-label">{{ $t('train.trainNo') }}</text>
+				<input class="form-input" v-model="trainNum" :placeholder="$t('train.trainExample')" />
 			</view>
 			<view class="form-group">
-				<text class="form-label">车站</text>
-				<input class="form-input" v-model="telecode" placeholder="请输入车站名称，如：北京南" />
+				<text class="form-label">{{ $t('station.title') }}</text>
+				<input class="form-input" v-model="telecode" :placeholder="$t('ph.enterStationExample')" />
 			</view>
-			<button class="submit-btn" @tap="fetchGate" :loading="loading">查 询</button>
+			<button class="submit-btn" @tap="fetchGate" :loading="loading">{{ $t('train.query') }}</button>
 		</view>
 
 		<!-- 结果 -->
@@ -17,46 +18,35 @@
 			<view class="result-title">{{ trainNum }} 检票信息</view>
 			<view class="gate-info">
 				<view class="gate-section">
-					<text class="gate-label">检票口</text>
+					<text class="gate-label">{{ $t('feature.ticketGate') }}</text>
 					<view class="gate-value-list">
 						<text class="gate-tag" v-for="(e, i) in gateData.entrance" :key="'e'+i">{{ e }}</text>
-						<text v-if="!gateData.entrance || gateData.entrance.length === 0" class="no-data">暂无数据</text>
+						<text v-if="!gateData.entrance || gateData.entrance.length === 0" class="no-data">{{ $t('common.empty') }}</text>
 					</view>
 				</view>
 				<view class="gate-section">
-					<text class="gate-label">出站口</text>
+					<text class="gate-label">{{ $t('station.exit') }}</text>
 					<view class="gate-value-list">
 						<text class="gate-tag exit-tag" v-for="(e, i) in gateData.exit" :key="'x'+i">{{ e }}</text>
-						<text v-if="!gateData.exit || gateData.exit.length === 0" class="no-data">暂无数据</text>
+						<text v-if="!gateData.exit || gateData.exit.length === 0" class="no-data">{{ $t('common.empty') }}</text>
 					</view>
 				</view>
 				<view class="gate-section">
-					<text class="gate-label">站台</text>
-					<text class="gate-platform">{{ gateData.platform || '暂无' }}</text>
+					<text class="gate-label">{{ $t('station.platform') }}</text>
+					<text class="gate-platform">{{ gateData.platform || $t('common.empty') }}</text>
 				</view>
 			</view>
 		</view>
-
-		<!-- 12306官方查询 -->
-		<view class="official-section">
-			<view class="official-title"><i class="fas fa-clipboard-list icon-inline"></i> 12306 官方检票口</view>
-			<view class="form-group">
-				<text class="form-label">日期</text>
-				<view class="form-input date-input" @tap="pickOfficialDate">{{ officialDate }}</view>
-			</view>
-			<button class="submit-btn btn-official" @tap="fetchOfficialGate" :loading="officialLoading">查询12306</button>
-			<view class="official-result" v-if="officialResult !== null">
-				<text class="official-result-text">结果: {{ officialResult }}</text>
-			</view>
-		</view>
-	</view>
 		<app-toast ref="toast" />
 		<app-date-picker ref="datePick" />
+	</view>
 </template>
 
 <script>
-	import { getExit, queryTicketCheck } from '@/service/api.js'
-import { resolveTelecode } from '@/common/station.js'
+	import { t as $t } from '@/common/i18n.js'
+
+	import { getExit } from '@/service/api.js'
+	import { getName, resolveTelecode } from '@/common/station.js'
 
 	export default {
 		data() {
@@ -65,23 +55,16 @@ import { resolveTelecode } from '@/common/station.js'
 				telecode: '',
 				loading: false,
 				gateData: null,
-				officialDate: '',
-				officialLoading: false,
-				officialResult: null
 			}
-		},
-		onLoad() {
-			const d = new Date()
-			this.officialDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 		},
 		methods: {
 			async fetchGate() {
 				if (!this.trainNum.trim()) {
-					this.toast('请输入车次号')
+					this.toast($t('msg.enterTrainNo'))
 					return
 				}
 				if (!this.telecode.trim()) {
-					this.toast('请输入车站')
+					this.toast($t('msg.enterStation'))
 					return
 				}
 				this.loading = true
@@ -92,51 +75,34 @@ import { resolveTelecode } from '@/common/station.js'
 					if (res.success && res.data) {
 						this.gateData = res.data
 					} else {
-						this.toast(res.msg || '查询失败')
+						const msg = String((res && res.msg) || '')
+						// 后端查不到车次时返回「未找到电报码为 XXX 的车站」，
+						// 但车站其实是存在的，真实原因是该车次不停靠这里，改写提示避免误导
+						if (/未找到电报码为/.test(msg)) {
+							const nm = (await getName(telecode)) || this.telecode
+							this.toast($t('msg.trainNotStopAt', { station: nm.replace(/站$/, '') }))
+						} else {
+							this.toast(msg || $t('msg.queryFailed'))
+						}
 					}
 				} catch (err) {
-					this.toast('网络异常')
+					this.toast($t('msg.networkAbnormal'))
 				} finally {
 					this.loading = false
 				}
 			},
-			async pickOfficialDate() {
-				const v = await this.datePick({ value: this.officialDate, title: '乘车日期' })
-				if (v) this.officialDate = v
-			},
-			async fetchOfficialGate() {
-				if (!this.trainNum.trim() || !this.telecode.trim()) {
-					this.toast('请先填写车次和车站')
-					return
-				}
-				this.officialLoading = true
-				this.officialResult = null
-				try {
-					const { telecode } = await resolveTelecode(this.telecode)
-					const res = await queryTicketCheck(this.officialDate, this.trainNum.trim(), telecode)
-					if (res.status && res.data) {
-						this.officialResult = res.data.trainPlatform || '暂无数据'
-					} else {
-						this.officialResult = '查询失败'
-					}
-				} catch (err) {
-					this.officialResult = '网络异常'
-				} finally {
-					this.officialLoading = false
-				}
-			}
-		}
+}
 	}
 </script>
 
 <style lang="scss">
-	.page { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif; -webkit-font-smoothing: antialiased;
+	.page { font-family: var(--font); -webkit-font-smoothing: antialiased;
 		min-height: 100vh;
 		background: #f2f2f7;
 		padding: 20rpx;
 	}
 
-	.form-card, .official-section {
+	.form-card {
 		background: #fff;
 		border-radius: 20rpx;
 		padding: 30rpx;
@@ -147,15 +113,6 @@ import { resolveTelecode } from '@/common/station.js'
 	.form-group {
 		margin-bottom: 20rpx;
 	}
-
-		.official-title .icon-inline {
-		.icon-inline {
-			font-size: 28rpx;
-			vertical-align: middle;
-			margin-right: 8rpx;
-		}
-			margin-right: 10rpx;
-		}
 
 	.form-label {
 		font-size: 26rpx;
@@ -191,10 +148,6 @@ import { resolveTelecode } from '@/common/station.js'
 		margin-top: 10rpx;
 	}
 
-	.btn-official {
-		background: #E74C3C;
-	}
-
 	.result-card {
 		background: #fff;
 		border-radius: 20rpx;
@@ -212,27 +165,9 @@ import { resolveTelecode } from '@/common/station.js'
 		border-bottom: 2rpx solid #007aff;
 	}
 
-		.official-title .icon-inline {
-		.icon-inline {
-			font-size: 28rpx;
-			vertical-align: middle;
-			margin-right: 8rpx;
-		}
-			margin-right: 10rpx;
-		}
-
 	.gate-section {
 		margin-bottom: 20rpx;
 	}
-
-		.official-title .icon-inline {
-		.icon-inline {
-			font-size: 28rpx;
-			vertical-align: middle;
-			margin-right: 8rpx;
-		}
-			margin-right: 10rpx;
-		}
 
 	.gate-label {
 		font-size: 24rpx;
@@ -271,32 +206,4 @@ import { resolveTelecode } from '@/common/station.js'
 		font-weight: bold;
 	}
 
-	.official-title {
-		font-size: 28rpx;
-		font-weight: bold;
-		color: #333;
-		margin-bottom: 20rpx;
-	}
-
-		.official-title .icon-inline {
-		.icon-inline {
-			font-size: 28rpx;
-			vertical-align: middle;
-			margin-right: 8rpx;
-		}
-			margin-right: 10rpx;
-		}
-
-	.official-result {
-		margin-top: 16rpx;
-		padding: 16rpx 20rpx;
-		background: #f0f8f0;
-		border-radius: 12rpx;
-	}
-
-	.official-result-text {
-		font-size: 28rpx;
-		color: #2ECC71;
-		font-weight: bold;
-	}
 </style>

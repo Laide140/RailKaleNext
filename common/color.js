@@ -49,7 +49,7 @@ export function isDarkColor(hex) {
 	}
 }
 
-const FALLBACK = '#007aff'
+const FALLBACK = '#3B7DD8'
 
 /**
  * 规范化十六进制颜色

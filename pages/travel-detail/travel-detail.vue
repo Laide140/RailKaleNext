@@ -1,0 +1,293 @@
+<template>
+	<view class="page" :style="themeStyle">
+
+		<!-- 行程信息 -->
+		<view class="card">
+			<view class="head">
+				<text class="train">{{ item.train || '—' }}</text>
+				<text class="date">{{ item.date }}</text>
+			</view>
+			<view class="route">
+				<text class="station">{{ item.start || '—' }}</text>
+				<i class="fas fa-arrow-right-long route-arrow"></i>
+				<text class="station">{{ item.end || '—' }}</text>
+			</view>
+			<view class="meta">
+				<text class="meta-item" v-if="item.departTime">{{ item.departTime }} 开</text>
+				<text class="meta-item" v-if="item.model">{{ item.model }}</text>
+			</view>
+		</view>
+
+		<!-- 详细信息 -->
+		<view class="card">
+			<text class="section-title">{{ $t('travelDetail.info') }}</text>
+			<view class="kv" v-for="(k, i) in infoRows" :key="i">
+				<text class="kv-label">{{ k.label }}</text>
+				<text class="kv-value">{{ k.value }}</text>
+			</view>
+		</view>
+
+		<!-- 笔记 -->
+		<view class="card" v-if="item.note">
+			<text class="section-title">{{ $t('travel.note') }}</text>
+			<text class="note-text">{{ item.note }}</text>
+		</view>
+
+		<!-- GPS 轨迹地图 -->
+		<view class="card" v-if="hasTrack">
+			<text class="section-title">GPS 轨迹（{{ trackCount }} 个点）</text>
+			<view class="map-wrap">
+				<view id="detailMap" class="map-container"></view>
+				<view class="map-loading" v-if="!mapReady">
+					<text>{{ $t('travelDetail.mapLoading') }}</text>
+				</view>
+			</view>
+			<text class="map-hint" v-if="!mapReady">{{ $t('travelDetail.mapHint') }}</text>
+		</view>
+		<view class="card" v-else>
+			<text class="section-title">{{ $t('travelDetail.track') }}</text>
+			<text class="empty-track">{{ $t('travelDetail.trackEmpty') }}</text>
+		</view>
+
+		<app-toast ref="toast" />
+	</view>
+</template>
+
+<script>
+	import { t as $t } from '@/common/i18n.js'
+
+	import { getTravel } from '@/common/travel.js'
+	import { wgs84ToGcj02 } from '@/service/api.js'
+	import { getKey } from '@/common/keys.js'
+
+	export default {
+		data() {
+			return {
+				travelId: '',
+				item: null,
+				mapReady: false,
+				map: null
+			}
+		},
+		computed: {
+			/** 轨迹点数量 */
+			trackCount() {
+				const g = (this.item && this.item.gps) || {}
+				return Object.keys(g).length
+			},
+			hasTrack() {
+				return this.trackCount > 0
+			},
+			/** 详细信息行 */
+			infoRows() {
+				const it = this.item || {}
+				const rows = []
+				const push = (label, value) => {
+					if (value) rows.push({ label, value: String(value) })
+				}
+				push('车次', it.train)
+				push($t('travel.rideDate'), it.date)
+				push('出发站', it.start)
+				push('到达站', it.end)
+				push('发车时间', it.departTime)
+				push($t('travel.model'), it.model)
+				push('座席', it.seatType)
+				push($t('travel.carriage'), it.carNum)
+				push($t('travel.seat'), it.seatNum)
+				push('乘车人', it.name)
+				// RailLog 行程额外字段
+				push($t('travel.mileage'), it.mileageKm ? it.mileageKm + ' km' : '')
+				push($t('travel.price'), it.price ? '¥' + it.price : '')
+				push($t('travel.operator'), it.companyName)
+				return rows
+			}
+		},
+		onLoad(options) {
+			const id = options && options.travelId ? decodeURIComponent(options.travelId) : ''
+			if (!id) return
+			this.travelId = id
+			this.item = getTravel(id)
+			if (this.hasTrack) {
+				// 等 DOM 就绪再初始化地图
+				this.$nextTick(() => setTimeout(() => this.initMap(), 300))
+			}
+		},
+		methods: {
+			/** 初始化高德地图并绘制轨迹 */
+			async initMap() {
+				try {
+					const AMap = await this.loadAMap()
+					if (!AMap) return
+
+					const gps = (this.item && this.item.gps) || {}
+					const keys = Object.keys(gps).sort((a, b) => Number(a) - Number(b))
+					if (!keys.length) return
+
+					// .travel 里存的是 WGS-84，地图需要 GCJ-02
+					const wgs = keys.map((k) => {
+						const p = gps[k] || []
+						return { lng: Number(p[0]), lat: Number(p[1]) }
+					})
+					let path = wgs
+					try {
+						const conv = await wgs84ToGcj02(wgs)
+						if (Array.isArray(conv) && conv.length) path = conv
+					} catch (e) {}
+
+					const first = path[0]
+					const map = new AMap.Map('detailMap', {
+						zoom: 12,
+						center: [first.lng, first.lat]
+					})
+					this.map = map
+
+					const polyline = new AMap.Polyline({
+						path: path.map((p) => [p.lng, p.lat]),
+						strokeColor: '#1E6FD9',
+						strokeWeight: 5,
+						lineJoin: 'round',
+						showDir: true
+					})
+					map.add(polyline)
+
+					// 起点/终点标记
+					if (path.length) {
+						new AMap.Marker({ map, position: [path[0].lng, path[0].lat], title: $t('travel.origin') })
+						const last = path[path.length - 1]
+						new AMap.Marker({ map, position: [last.lng, last.lat], title: $t('travel.terminus') })
+					}
+
+					map.setFitView([polyline])
+					this.mapReady = true
+				} catch (e) {
+					console.log('[行程详情] 地图初始化失败:', e && e.message)
+				}
+			},
+
+			/** 动态加载高德 JS API（与测速页同一套 key） */
+			loadAMap() {
+				// #ifdef H5
+				return new Promise((resolve) => {
+					if (typeof window !== 'undefined' && window.AMap) {
+						resolve(window.AMap)
+						return
+					}
+					const key = getKey('amap_js')
+					const sec = getKey('amap_sec')
+					if (!key) {
+						resolve(null)
+						return
+					}
+					try {
+						window._AMapSecurityConfig = { securityJsCode: sec }
+					} catch (e) {}
+					const s = document.createElement('script')
+					s.src = 'https://webapi.amap.com/maps?v=2.0&key=' + encodeURIComponent(key)
+					s.async = true
+					s.onload = () => resolve(window.AMap)
+					s.onerror = () => resolve(null)
+					document.head.appendChild(s)
+				})
+				// #endif
+				// #ifndef H5
+				return Promise.resolve(null)
+				// #endif
+			}
+		}
+	}
+</script>
+
+<style lang="scss">
+	.page {
+		font-family: var(--font);
+		min-height: 100vh;
+		background: var(--bg);
+		padding: 16px;
+		box-sizing: border-box;
+	}
+	.card {
+		background: var(--card);
+		border-radius: 14px;
+		padding: 16px;
+		margin-bottom: 14px;
+	}
+	.head {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		margin-bottom: 12px;
+	}
+	.train { font-size: 24px; font-weight: 700; color: var(--label); }
+	.date { font-size: 13px; color: var(--secondary); }
+	.route {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin-bottom: 10px;
+	}
+	.station { font-size: 20px; font-weight: 600; color: var(--label); }
+	.route-arrow { font-size: 14px; color: var(--theme); }
+	.meta { display: flex; gap: 14px; flex-wrap: wrap; }
+	.meta-item { font-size: 13px; color: var(--secondary); }
+
+	.section-title {
+		display: block;
+		font-size: 13px;
+		color: var(--secondary);
+		margin-bottom: 10px;
+	}
+	.kv {
+		display: flex;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 7px 0;
+		border-bottom: 1px solid var(--separator);
+	}
+	.kv:last-child { border-bottom: none; }
+	.kv-label { font-size: 13px; color: var(--secondary); flex-shrink: 0; }
+	.kv-value {
+		font-size: 13px;
+		color: var(--label);
+		text-align: right;
+		word-break: break-all;
+	}
+
+	.note-text {
+		display: block;
+		font-size: 14px;
+		line-height: 1.7;
+		color: #4B5563;
+		white-space: pre-wrap;
+	}
+
+	.map-wrap {
+		position: relative;
+		width: 100%;
+		height: 320px;
+		border-radius: 10px;
+		overflow: hidden;
+		background: var(--fill);
+	}
+	.map-container { width: 100%; height: 100%; }
+	.map-loading {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 13px;
+		color: var(--secondary);
+	}
+	.map-hint {
+		display: block;
+		margin-top: 8px;
+		font-size: 11px;
+		color: var(--secondary);
+	}
+	.empty-track {
+		display: block;
+		font-size: 13px;
+		line-height: 1.6;
+		color: var(--secondary);
+	}
+</style>

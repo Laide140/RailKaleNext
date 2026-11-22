@@ -1,0 +1,202 @@
+import Context from 'android.content.Context'
+import ComponentName from 'android.content.ComponentName'
+
+/**
+ * 应用桌面图标切换（Android）
+ *
+ * 设计要点（参考 ima-icons 插件的规范）：
+ *  - 主 Activity（io.dcloud.PandoraEntry）是所有 alias 的 targetActivity，
+ *    也是「默认图标」的入口。
+ *    它与 alias 都声明了 MAIN/LAUNCHER，因此**必须保证同一时刻只有一个入口**：
+ *      · 默认图标：主入口启用，所有 alias 禁用
+ *      · 其它图标：主入口禁用，目标 alias 启用
+ *    两个入口同时存在时，点击桌面图标会弹系统选择器（看起来像「切换无效」）。
+ *    禁用主 Activity 用 DONT_KILL_APP，不会杀进程，alias 仍能正常拉起应用。
+ *  - 每个非默认图标是一个 activity-alias，清单里一律 android:enabled="false"，
+ *    切换图标 = 启用目标 alias + 禁用其它 alias。
+ *  - 「默认图标」= 禁用全部 alias，回到主 Activity 的桌面入口。
+ *
+ * PackageManager 常量直接用字面量：
+ *   COMPONENT_ENABLED_STATE_DEFAULT       = 0   ← 清单里的 android:enabled 说了算
+ *   COMPONENT_ENABLED_STATE_ENABLED       = 1
+ *   COMPONENT_ENABLED_STATE_DISABLED      = 2
+ *   COMPONENT_ENABLED_STATE_DISABLED_USER = 3
+ *   DONT_KILL_APP                         = 1
+ */
+
+// 与 AndroidManifest.xml 中 android:name 前缀保持一致
+const ALIAS_PREFIX = 'com.railkale.icon.'
+
+// 默认图标：不启用任何 alias，走主 Activity 入口
+const ICON_DEFAULT = 'IconDefault'
+// 铁路万花筒独立图标
+const ICON_RK = 'IconRkKale'
+// 铁路万花行（RailKale in RailGo）
+const ICON_RK_IN_RG = 'IconRkInRg'
+
+/** 全部可选图标（含默认），顺序即设置页展示顺序 */
+const ALL_ICONS: string[] = [ICON_DEFAULT, ICON_RK, ICON_RK_IN_RG]
+
+/** 真正对应 activity-alias 的图标（默认图标没有 alias） */
+const ALIAS_ICONS: string[] = [ICON_RK, ICON_RK_IN_RG]
+
+// 主 Activity 全名（DCloud 基座固定）
+const MAIN_ACTIVITY = 'io.dcloud.PandoraEntry'
+
+// 内部常量
+const STATE_DEFAULT = 0
+const STATE_ENABLED = 1
+const STATE_DISABLED = 2
+const STATE_DISABLED_USER = 3
+const DONT_KILL_APP = 1
+
+/**
+ * alias 当前是否启用
+ *
+ * getComponentEnabledSetting() 的返回值：
+ *   0 DEFAULT       —— 走清单 android:enabled（本插件全是 false）
+ *   1 ENABLED
+ *   2 DISABLED
+ *   3 DISABLED_USER
+ *
+ * 清单里统一写 enabled="false"，所以 DEFAULT 视为未启用。
+ */
+function isAliasEnabled(st: number): boolean {
+	if (st == STATE_ENABLED) return true
+	if (st == STATE_DISABLED || st == STATE_DISABLED_USER) return false
+	// DEFAULT：按清单 android:enabled="false" 解释
+	return false
+}
+
+/**
+ * 设置某个 alias 的启用状态
+ * @returns 是否确认写入成功（回读校验）
+ */
+function setAliasEnabled(context: Context, icon: string, enabled: boolean): boolean {
+	const pm = context.getPackageManager()
+	const cn = new ComponentName(context, ALIAS_PREFIX + icon)
+	const target = enabled ? STATE_ENABLED : STATE_DISABLED
+	pm.setComponentEnabledSetting(cn, target.toInt(), DONT_KILL_APP.toInt())
+	const after = pm.getComponentEnabledSetting(cn).toInt()
+	return enabled ? after == STATE_ENABLED : (after == STATE_DISABLED || after == STATE_DISABLED_USER)
+}
+
+/**
+ * 开关主 Activity 的桌面入口
+ *
+ * 主 Activity 和启用的 alias 都带 MAIN/LAUNCHER，会同时响应启动 Intent：
+ *   - 桌面只画一个图标（启动器会去重），但点击时系统无法确定用哪个，
+ *     就会弹出 ResolverActivity 让用户选 —— 表现为「切了但不生效」。
+ * 因此启用 alias 时必须把主 Activity 的入口关掉，只留 alias 一个入口。
+ *
+ * DONT_KILL_APP 保证不杀进程；主 Activity 被禁用期间，
+ * alias 仍以它为 targetActivity 正常启动应用。
+ *
+ * @param enabled true 恢复主入口（默认图标时用），false 关闭主入口
+ * @returns 是否写入成功
+ */
+function setMainLauncherEnabled(context: Context, enabled: boolean): boolean {
+	const pm = context.getPackageManager()
+	const cn = new ComponentName(context, MAIN_ACTIVITY)
+	const target = enabled ? STATE_ENABLED : STATE_DISABLED
+	pm.setComponentEnabledSetting(cn, target.toInt(), DONT_KILL_APP.toInt())
+	const after = pm.getComponentEnabledSetting(cn).toInt()
+	return enabled ? after == STATE_ENABLED : after == STATE_DISABLED
+}
+
+/** 可切换的图标列表 */
+export function getSwitchList(): Promise<string[]> {
+	return new Promise((resolve, reject) => {
+		resolve(ALL_ICONS)
+	})
+}
+
+/** 当前启用的图标；无法判断或都不启用时返回默认 */
+export function getCurrentIcon(): Promise<string> {
+	return new Promise((resolve, reject) => {
+		try {
+			const context = UTSAndroid.getAppContext() as Context
+			if (context == null) {
+				resolve(ICON_DEFAULT)
+				return
+			}
+			const pm = context.getPackageManager()
+			for (let i = 0; i < ALIAS_ICONS.length; i++) {
+				const name = ALIAS_ICONS[i]
+				const cn = new ComponentName(context, ALIAS_PREFIX + name)
+				if (isAliasEnabled(pm.getComponentEnabledSetting(cn).toInt())) {
+					resolve(name)
+					return
+				}
+			}
+			// 没有任何 alias 启用 = 使用主 Activity 默认入口
+			resolve(ICON_DEFAULT)
+		} catch (e) {
+			resolve(ICON_DEFAULT)
+		}
+	})
+}
+
+/**
+ * 切换到指定图标
+ *
+ * 默认图标 → 禁用全部 alias；
+ * 其它图标 → 启用目标 alias，禁用其余 alias。
+ *
+ * 全程不碰主 Activity：它必须保持启用，否则 alias 失去宿主、应用打不开。
+ *
+ * @param iconName 'IconDefault' | 'IconRkKale' | 'IconRkInRg'
+ */
+export function switchIcon(iconName: string): Promise<boolean> {
+	return new Promise((resolve, reject) => {
+		try {
+			if (ALL_ICONS.indexOf(iconName) < 0) {
+				reject(new Error('未知图标: ' + iconName))
+				return
+			}
+			const context = UTSAndroid.getAppContext() as Context
+			if (context == null) {
+				reject(new Error('无法获取应用上下文'))
+				return
+			}
+
+			console.log('[图标] switchIcon 开始:', iconName)
+
+			// 目标不是默认图标时，先启用它；失败则不动其它 alias，直接报错
+			if (iconName != ICON_DEFAULT) {
+				const ok = setAliasEnabled(context, iconName, true)
+				console.log('[图标] 启用 ' + iconName + ' => ' + ok)
+				if (!ok) {
+					const pm = context.getPackageManager()
+					const cn = new ComponentName(context, ALIAS_PREFIX + iconName)
+					const st = pm.getComponentEnabledSetting(cn).toInt()
+					reject(new Error('启用图标失败（component=' + cn.getClassName() + ', state=' + st + '）'))
+					return
+				}
+			}
+
+			// 再禁用其余 alias（含默认图标情形下的全部 alias）
+			for (let i = 0; i < ALIAS_ICONS.length; i++) {
+				const name = ALIAS_ICONS[i]
+				if (name == iconName) continue
+				setAliasEnabled(context, name, false)
+			}
+
+			// 关键：主 Activity 与 alias 都带 LAUNCHER，只允许一个入口存在，
+			// 否则点击桌面图标会弹系统选择器（表现为「切换无效」）。
+			//   非默认图标 → 关闭主入口，只留 alias
+			//   默认图标   → 恢复主入口，alias 已全部禁用
+			const mainOk = setMainLauncherEnabled(context, iconName == ICON_DEFAULT)
+			console.log('[图标] 主入口启用=' + (iconName == ICON_DEFAULT) + ' => ' + mainOk)
+
+			resolve(true)
+		} catch (e) {
+			reject(e)
+		}
+	})
+}
+
+/** 恢复默认图标（禁用全部 alias，回到主 Activity 入口） */
+export function restoreIcon(): Promise<boolean> {
+	return switchIcon(ICON_DEFAULT)
+}

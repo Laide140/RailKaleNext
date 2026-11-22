@@ -7,7 +7,8 @@
             "type" : "uni-app:app-ios"
         },
         {
-            "playground" : "standard",
+            "customPlaygroundType" : "local",
+            "playground" : "custom",
             "type" : "uni-app:app-android"
         }
     ]

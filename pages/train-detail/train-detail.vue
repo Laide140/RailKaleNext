@@ -1,12 +1,13 @@
 <template>
 	<view class="page" :style="themeStyle">
+
 		<!-- 顶部搜索框：右侧为日期选择 -->
 		<view class="search-section">
 			<i class="fas fa-search search-icon"></i>
 			<input
 				class="search-input"
 				v-model="searchText"
-				placeholder="输入车次，如 G1"
+				:placeholder="$t('train.trainPlaceholder')"
 				placeholder-class="search-placeholder"
 				confirm-type="search"
 				@confirm="doSearch"
@@ -17,7 +18,7 @@
 				<i class="fas fa-calendar-day"></i>
 				<text class="search-date-text">{{ shortDate }}</text>
 			</view>
-			<view class="search-btn" @tap="doSearch">查询</view>
+			<view class="search-btn" @tap="doSearch">{{ $t('train.queryBtn') }}</view>
 		</view>
 
 		<!-- 车次标题 -->
@@ -32,7 +33,7 @@
 			</view>
 			<view class="hero-meta">
 				<text class="hero-meta-item" v-if="date">{{ date }}</text>
-				<text class="hero-meta-item" v-if="stops.length">共 {{ stops.length }} 站</text>
+				<text class="hero-meta-item" v-if="stops.length">{{ $t('train.totalStations', { n: stops.length }) }}</text>
 				<text class="hero-meta-item" v-if="departTime && arriveTime">{{ departTime }} - {{ arriveTime }}</text>
 			</view>
 			<view class="hero-status" v-if="statusText">
@@ -54,11 +55,11 @@
 			<!-- 无数据空态：仅在加载完成后显示 -->
 			<view class="empty-state" v-if="!loading && !stops.length">
 				<i class="fas fa-calendar-alt empty-icon"></i>
-				<text>未获取到时刻表数据</text>
+				<text>{{ $t('train.noTimetableData') }}</text>
 			</view>
 			<!-- 有数据：停台提示与站点列表并列，不参与 v-if/v-else 配对 -->
 			<template v-if="stops.length">
-				<view class="platform-hint" v-if="platformLoading">正在查询各站停台…</view>
+				<view class="platform-hint" v-if="platformLoading">{{ $t('station.loadingPlatform') }}</view>
 				<view class="stops">
 				<view class="stop" v-for="(stop, index) in stops" :key="index" :class="{ current: isCurrentStop(stop) }">
 					<view class="stop-rail">
@@ -69,23 +70,24 @@
 						<view class="stop-head">
 							<!-- 跨天车才标注天：发>到 说明这一站跨了日，标「昨天」/「明天」 -->
 							<text class="stop-day" v-if="dayTagOf(index)">{{ dayTagOf(index) }}</text>
-							<text class="stop-name">{{ stop.station_name }}</text>
-							<text class="stop-badge" v-if="isCurrentStop(stop)">当前</text>
+							<!-- 站名可点：跳车站查询 -->
+							<text class="stop-name tappable" @tap="goStationQuery(stop.station_name)">{{ stop.station_name }}</text>
+							<text class="stop-badge" v-if="isCurrentStop(stop)">{{ $t('common.current') }}</text>
 							<!-- 每站右侧显示停靠站台 -->
-							<text class="stop-platform" v-if="platformOf(stop)">停靠 {{ platformOf(stop) }} 站台</text>
+							<text class="stop-platform" v-if="platformOf(stop)">{{ $t('train.platformStop', { n: platformOf(stop) }) }}</text>
 						</view>
 						<view class="stop-times">
 							<view class="stop-time">
-								<text class="stop-time-label">到达</text>
+								<text class="stop-time-label">{{ $t('train.arrive') }}</text>
 								<text class="stop-time-value">{{ stop.arrive_time || '—' }}</text>
 							</view>
 							<view class="stop-time">
-								<text class="stop-time-label">出发</text>
+								<text class="stop-time-label">{{ $t('train.depart') }}</text>
 								<text class="stop-time-value">{{ stop.depart_time || '—' }}</text>
 							</view>
 							<view class="stop-time" v-if="stop.stopover_display">
-								<text class="stop-time-label">停靠</text>
-								<text class="stop-time-value">{{ stop.stopover_display }}</text>
+								<text class="stop-time-label">{{ $t('train.stop') }}</text>
+								<text class="stop-time-value">{{ stopoverText(stop) }}</text>
 							</view>
 						</view>
 						<view class="stop-extra" v-if="entranceOf(stop)">
@@ -147,7 +149,7 @@
 			<view class="panel-title spaced">
 				<view class="panel-bar"></view>
 				<text class="panel-text">路径地图</text>
-				<text class="panel-hint" v-if="lineData">共 {{ stationNames.length }} 站</text>
+				<text class="panel-hint" v-if="lineData">{{ $t('train.totalStations', { n: stationNames.length }) }}</text>
 			</view>
 			<view class="card">
 				<view class="card-head">
@@ -292,7 +294,7 @@
 				<view class="card-head">
 					<i class="fas fa-list card-icon"></i>
 					<text class="card-title">{{ trainSet }} 担当车次</text>
-					<text class="card-live" v-if="trainSetTrains.length">共 {{ trainSetTrains.length }} 趟</text>
+					<text class="card-live" v-if="trainSetTrains.length">{{ $t('train.totalRuns', { n: trainSetTrains.length }) }}</text>
 				</view>
 				<view class="empty-inline" v-if="!trainSetTrains.length">
 					<text>未查到该车组担当的其他车次</text>
@@ -321,17 +323,21 @@
 			<text>输入车次号，查看时刻、运行与担当信息</text>
 		</view>
 		<app-toast ref="toast" />
+		<app-modal ref="modal" />
 		<app-date-picker ref="datePick" />
 		<app-action-sheet ref="sheet" />
 	</view>
 </template>
 
 <script>
+	import { t as $t } from '@/common/i18n.js'
+
 	import {
 		getTrainDetail, getTrainLocate, getAmapStaticMap, getPlatformMap,
 		getTrainSetInfo, carPicUrl, cateringImageUrl
 	} from '@/service/api.js'
 	import SlideTabs from '@/components/slide-tabs/slide-tabs.vue'
+	import { askRelayTrain } from '@/common/train-relay.js'
 
 	export default {
 		// 页面内局部注册（uni-app H5 下比全局注册更可靠）
@@ -363,43 +369,46 @@
 
 				polling: false,
 				_pollTimer: null,
-				_loadToken: 0
+				// 注意：Vue 2 不代理 _ 开头的 data 字段，用于判断的计数不能带下划线
+				loadToken: 0
 			}
 		},
 		computed: {
-			// 日期可选范围：数据只覆盖近段时间，故限制在近几天到未来几天
-			dateStart() { return addDays(formatToday(), -7) },
-			dateEnd() { return addDays(formatToday(), 7) },
+			// 日期可选范围：不限（日期选择器默认支持前后各 7 年）
+			dateStart() { return '' },
+			dateEnd() { return '' },
 			// 搜索框里显示的简短日期：今年省略年份，显示"8月17日"
 			shortDate() {
 				const d = this.date || ''
 				const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d)
-				if (!m) return d || '选择日期'
+				if (!m) return d || $t('travel.pickDate')
 				const nowYear = String(new Date().getFullYear())
-				return m[1] === nowYear ? `${+m[2]}月${+m[3]}日` : `${m[1]}-${m[2]}-${m[3]}`
+				return m[1] === nowYear ? $t('date.md', { m: +m[2], d: +m[3] }) : `${m[1]}-${m[2]}-${m[3]}`
 			},
 			// 供 slide-tabs 使用：key 对应插槽名，label 为显示文字
 			// 过去车次没有实时运行数据，故不显示「运行」Tab
 			tabs() {
-				const list = [{ key: 'time', label: '时刻' }]
-				if (!this.isPast) list.push({ key: 'run', label: '运行' })
-				list.push({ key: 'train', label: '列车' })
+				const list = [{ key: 'time', label: $t('train.time') }]
+				if (!this.isPast) list.push({ key: 'run', label: $t('train.running') })
+				list.push({ key: 'train', label: $t('train.trainTab') })
 				return list
 			},
 			/**
-			 * 是否为「过去的车次」：过去车次不显示运行状态，也不显示「运行」Tab。
+			 * 是否「不可查看运行状态」：为真时不显示运行状态，也不显示「运行」Tab。
 			 *
-			 * 判断依据是查询日期 + 时刻表，不能只看日期：
-			 * 跨天车的始发时间晚于终到时间（如 23:50 发、次日 07:10 到），
-			 * 其「昨天」那趟此刻可能仍在跑，因此查昨天或今天都不算过去。
-			 * 非跨天车查昨天即为过去。
+			 * 只有「此刻正在跑或即将开行」的车次才有运行数据，判断依据：
+			 *   1. 未来日期（day > today）：车还没开，没有实时数据 → 隐藏
+			 *   2. 昨天及更早：跨天车的「昨天」那趟可能仍在跑，其余都已结束 → 隐藏
+			 *   3. 今天：本趟车还没到点也可以看（等待中），显示「运行」
+			 *
+			 * 跨天车（始发晚于终到）的「昨天」那趟跨过了零点，可能仍在运行，保留「运行」。
 			 */
 			isPast() {
 				const day = this.date || ''
 				if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false
 				const today = formatToday()
-				if (day > today) return false          // 未来车次，不算过去
-				if (day === today) return false        // 今天，可能是跨天车本趟
+				if (day > today) return true           // 未来车次：还没开，无运行数据
+				if (day === today) return false        // 今天：可看运行（等待中/运行中/已到达）
 				// day < today：昨天及更早。跨天车只有「昨天」这趟可能还在运行
 				if (!this.isOvernight) return true
 				const yesterday = addDays(today, -1)
@@ -445,9 +454,9 @@
 			statusText() {
 				if (this.isPast) return ''            // 过去车次不显示运行状态
 				if (!this.locate) return ''
-				if (this.locate.status === 'running') return '运行中'
-				if (this.locate.status === 'arrived') return '已到达'
-				return '等待中'
+				if (this.locate.status === 'running') return $t('msg.running')
+				if (this.locate.status === 'arrived') return $t('msg.arrived')
+				return $t('msg.waiting')
 			},
 			position() {
 				const p = this.locate && this.locate.position
@@ -535,6 +544,15 @@
 		onUnload() { this.stopPolling() },
 		onHide() { this.stopPolling() },
 		methods: {
+			/** 点击站名 → 车站查询 */
+			goStationQuery(name) {
+				const n = String(name || '').trim().replace(/站$/, '')
+				if (!n) return
+				uni.navigateTo({
+					url: `/pages/station-query/station-query?name=${encodeURIComponent(n)}`
+				})
+			},
+
 			// 车组资料图片地址（carInfo 的 pictureUrl 是 MD5 文件名）
 			// 注意：模板中是以方法形式调用 cateringImage(...)，
 			// 必须定义在 methods 而不是 computed，否则渲染时抛
@@ -559,8 +577,8 @@
 				const base = this.date || formatToday()
 				const y = addDays(base, -1)
 				const idx = await this.sheet({
-					title: `${this.trainNo} 是跨天车次，请选择发车日`,
-					itemList: [`${y} 发车`, `${base} 发车`],
+					title: $t('train.crossDayPick', { train: this.trainNo }),
+					itemList: [$t('train.departOn', { date: y }), $t('train.departOn', { date: base })],
 					cancelText: '取消'
 				})
 				if (idx < 0) return
@@ -575,6 +593,14 @@
 				const off = this.dayOffsets[index]
 				if (off === undefined || off === 0) return ''
 				return off < 0 ? '昨天' : '明天'
+			},
+			/** 停靠时长文案：后端给「2分钟」，按语言重新组装 */
+			stopoverText(stop) {
+				const raw = String((stop && stop.stopover_display) || '').trim()
+				if (!raw) return ''
+				const m = /^(\d+)\s*分/.exec(raw)
+				if (m) return $t('train.stopMinutes', { n: m[1] })
+				return raw
 			},
 			platformOf(stop) {
 				const p = this.platformMap[stop.station_name]
@@ -594,7 +620,7 @@
 					value: this.date,
 					start: this.dateStart,
 					end: this.dateEnd,
-					title: '乘车日期'
+					title: $t('travel.rideDate')
 				})
 				if (!v || v === this.date) return
 				this.date = v
@@ -603,7 +629,7 @@
 			doSearch() {
 				const no = String(this.searchText || '').trim().toUpperCase()
 				if (!no) {
-					this.toast('请输入车次号')
+					this.toast($t('msg.enterTrainNo'))
 					return
 				}
 				this.setTrain(no)
@@ -623,16 +649,23 @@
 			},
 			async setTrain(trainNo) {
 				this.stopPolling()
+				// 调图前后车次可能不一致，先确认是否改查
+				const fixed = await askRelayTrain(this, trainNo, this.date)
+				if (fixed !== trainNo) {
+					trainNo = fixed
+					this.searchText = fixed   // 输入框同步为改查后的车次
+					this._departAsked = ''
+				}
 				this.trainNo = trainNo
 				this.loading = true
 				this.reset()
 				this.$store.commit('addSearchHistory', { train: trainNo, time: Date.now() })
-				uni.setNavigationBarTitle({ title: `${trainNo} 次列车` })
-				const token = ++this._loadToken
+				uni.setNavigationBarTitle({ title: $t('train.trainTimes', { train: trainNo }) })
+				const token = ++this.loadToken
 				// 分步渲染：哪个接口先回就先显示哪块，
 				// 首屏不再等最慢的接口（冷缓存下 getTrainLocate 可达 5s+）
 				const onPartial = (patch) => {
-					if (token !== this._loadToken) return   // 已切换到别的车次，丢弃
+					if (token !== this.loadToken) return   // 已切换到别的车次，丢弃
 					if (patch.timetable) {
 						this.timetable = patch.timetable
 						this.loading = false                   // 有时刻表即可渲染首屏
@@ -659,11 +692,11 @@
 					this.trainSet = res.trainSet || this.trainSet
 					this.trainSetTrains = res.trainSetTrains || []
 					if (!res.timetable && !res.line && !res.locate) {
-						this.toast('未查询到该车次')
+						this.toast($t('msg.trainNotFound2'))
 					}
 					if (this.isRunning) this.startPolling()
 				} catch (e) {
-					this.toast('网络异常，请稍后重试')
+					this.toast($t('msg.networkRetry'))
 				} finally {
 					this.loading = false
 				}
@@ -709,7 +742,7 @@
 				if (!this.trainSet) return
 				this.carInfoLoading = true
 				try {
-					const res = await getTrainSetInfo(this.trainSet)
+					const res = await getTrainSetInfo(this.trainSet, this.trainNo)
 					this.carInfo = res.info || []
 					this.carDiagrams = res.diagrams || []
 					this.formation = res.formation || 0
@@ -1118,4 +1151,9 @@
 	.empty-state.big { padding: 90px 24px; }
 	.empty-sub { font-size: 12px; color: var(--secondary); opacity: 0.8; }
 	.empty-icon { font-size: 34px; color: var(--theme-text); opacity: 0.5; }
+
+	/* 可点击的站名：淡蓝色提示；当前站改为深蓝加粗以示区分 */
+	.tappable { color: #7EB3E8; }
+	.tappable:active { opacity: 0.6; }
+	.stop.current .stop-name.tappable { color: #1E6FD9; font-weight: 700; }
 </style>

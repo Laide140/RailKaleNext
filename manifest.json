@@ -2,10 +2,17 @@
     "name" : "RailKale: Next",
     "appid" : "__UNI__EEC2081",
     "description" : "铁路万花筒 RailKale: Next - 全面的铁路信息查询App，支持车次查询、时刻表、实时位置、车站大屏、检票口查询、纪念车票生成等功能",
-    "versionName" : "1.1.0",
-    "versionCode" : 1100,
+    "versionName" : "1.2.1 beta",
+    "versionCode" : 1201,
     "transformPx" : false,
     "app-plus" : {
+        "canvases" : [
+            {
+                "id" : "ticketCanvas",
+                "width" : "800px",
+                "height" : "535px"
+            }
+        ],
         "usingComponents" : true,
         "nvueCompiler" : "uni-app",
         "nvueStyleCompiler" : "uni-app",
@@ -23,6 +30,7 @@
         },
         "distribute" : {
             "android" : {
+                "schemes" : "railkale",
                 "permissions" : [
                     "<uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\"/>",
                     "<uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\"/>",
@@ -54,7 +62,13 @@
             },
             "ios" : {
                 "UIBackgroundModes" : [ "audio" ],
-                "urlschemewhitelist" : [ "baidumap", "iosamap" ],
+                "urlschemewhitelist" : [ "baidumap", "iosamap", "raillog" ],
+                "urltypes" : [
+                    {
+                        "urlidentifier" : "cn.laide.railkale",
+                        "urlschemes" : [ "railkale" ]
+                    }
+                ],
                 "dSYMs" : false
             },
             "sdkConfigs" : {

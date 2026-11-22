@@ -1,23 +1,24 @@
 <template>
 	<view class="page" :style="themeStyle">
+
 		<!-- 搜索 -->
 		<view class="search-card">
 			<input
 				class="search-input"
 				v-model="station"
-				placeholder="输入车站名，如：广州南"
+				:placeholder="$t('station.stationPlaceholder3')"
 				@confirm="search"
 				@input="onInput"
 			/>
 			<button class="search-btn" @tap="search" :loading="loading">
 				<i class="fas fa-search" style="font-size: 16px;"></i>
-				<text>查 询</text>
+				<text>{{ $t('train.query') }}</text>
 			</button>
 		</view>
 
 		<!-- 常用车站快捷入口 -->
 		<view class="quick-section" v-if="!searched">
-			<view class="section-title">常用车站</view>
+			<view class="section-title">{{ $t('train.recentStations') }}</view>
 			<view class="station-tags">
 				<view class="tag" v-for="(s, i) in quickStations" :key="i" @tap="fillStation(s)">{{ s }}</view>
 			</view>
@@ -33,7 +34,7 @@
 					<text class="station-title">{{ info.station }}</text>
 				</view>
 				<view class="metric-text">
-					<text class="metric-prefix">查询到车站规模为</text>
+					<text class="metric-prefix">{{ $t('station.areaScale') }}</text>
 					<text class="metric-plat">{{ platformText }}台</text>
 					<text class="metric-line">{{ lineText }}线</text>
 				</view>
@@ -45,27 +46,29 @@
 				<view class="layout-section" v-if="layoutImg">
 					<view class="layout-title">
 						<i class="fas fa-project-diagram"></i>
-						<text>车站布线图</text>
+						<text>{{ $t('train.stationLayout') }}</text>
 					</view>
 					<view class="layout-thumb" @tap="previewLayout">
 						<image class="layout-img" :src="layoutImg" mode="widthFix" @error="onLayoutError" />
 						<view class="layout-mask">
 							<i class="fas fa-expand"></i>
-							<text>点击查看大图</text>
+							<text>{{ $t('common.tapToView') }}</text>
 						</view>
 					</view>
 				</view>
 			</view>
 			<view class="empty-state" v-if="!info && !loading">
 				<i class="fas fa-train-subway" style="font-size: 40px; color: #c6c6c8; margin-bottom: 10px;"></i>
-				<text>未查询到该车站的站台信息</text>
+				<text>{{ $t('station.noPlatform') }}</text>
 			</view>
 		</view>
-	</view>
 		<app-toast ref="toast" />
+	</view>
 </template>
 
 <script>
+	import { t as $t } from '@/common/i18n.js'
+
 	import { getStationArea } from '@/service/api.js'
 
 	// 车站布线图地址（维基图片库）
@@ -109,7 +112,7 @@
 			async search() {
 				const val = this.station.trim()
 				if (!val) {
-					this.toast('请输入车站名')
+					this.toast($t('msg.enterStationName'))
 					return
 				}
 				this.loading = true
@@ -129,11 +132,11 @@
 						}
 						this.buildLayoutImg(stationName, val)
 					} else {
-						this.toast('未找到该车站')
+						this.toast($t('msg.stationNotFound'))
 					}
 				} catch (err) {
-					console.error('站台规模查询失败', err)
-					this.toast('网络异常')
+					console.error($t('msg.platformQueryFailed'), err)
+					this.toast($t('msg.networkAbnormal'))
 				} finally {
 					this.loading = false
 				}

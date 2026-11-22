@@ -1,5 +1,6 @@
 <template>
 	<view class="page" :style="themeStyle">
+
 		<view class="search-box">
 			<!-- 分段控件：胶囊滑块平滑滑动 -->
 			<slide-tabs
@@ -14,7 +15,7 @@
 				<input
 					class="search-input"
 					v-model="query"
-					:placeholder="mode === 'train' ? '输入车次号，如：G1' : '输入车组号，如：CR400BF-A-5054'"
+					:placeholder="mode === 'train' ? $t('emu.trainPlaceholder') : $t('emu.emuPlaceholder')"
 					@confirm="search"
 				/>
 				<!-- 日期选择：输入框右侧的日历入口 -->
@@ -23,10 +24,10 @@
 					<text class="search-date-text">{{ shortDate }}</text>
 				</view>
 			</view>
-			<button class="search-btn" @tap="search">查询</button>
+			<button class="search-btn" @tap="search">{{ $t('train.queryBtn') }}</button>
 		</view>
 
-		<view class="loading" v-if="loading"><text>查询中...</text></view>
+		<view class="loading" v-if="loading"><text>{{ $t('train.querying') }}</text></view>
 		<!-- 错误提示保持原红色，属于语义色 -->
 		<view class="error" v-if="error && !loading"><text>{{ error }}</text></view>
 
@@ -54,7 +55,7 @@
 		</view>
 
 		<view class="empty" v-if="!loading && !hasResult">
-			<text>{{ searched.query ? '未查询到记录' : '输入车次或车组号开始查询' }}</text>
+			<text>{{ searched.query ? $t('msg.noRecords') : $t('emu.startHint') }}</text>
 		</view>
 		<app-toast ref="toast" />
 		<app-date-picker ref="datePick" />
@@ -62,6 +63,8 @@
 </template>
 
 <script>
+	import { t as $t } from '@/common/i18n.js'
+
 	import { getTrainData, todayStr } from '@/service/api.js'
 	import SlideTabs from '@/components/slide-tabs/slide-tabs.vue'
 
@@ -83,7 +86,7 @@
 		},
 		computed: {
 			modeItems() {
-				return [{ key: 'train', label: '车次' }, { key: 'emu', label: '车组号' }]
+				return [{ key: 'train', label: $t('travel.train') }, { key: 'emu', label: $t('train.emuNumber') }]
 			},
 			modeIndex() {
 				return this.mode === 'emu' ? 1 : 0
@@ -91,14 +94,14 @@
 			// 搜索行里显示的简短日期
 			shortDate() {
 				const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(this.date || '')
-				if (!m) return this.date || '选择日期'
+				if (!m) return this.date || $t('travel.pickDate')
 				return m[1] === String(new Date().getFullYear())
-					? `${+m[2]}月${+m[3]}日` : `${m[1]}-${m[2]}-${m[3]}`
+					? $t('date.md', { m: +m[2], d: +m[3] }) : `${m[1]}-${m[2]}-${m[3]}`
 			},
 			singleType() {
 				if (!this.single) return ''
 				const t = this.typeOf(this.single.train)
-				return t ? `${t} 次` : '车次'
+				return t ? $t('train.times', { n: t }) : '车次'
 			},
 			hasResult() {
 				if (!this.searched.mode) return false
@@ -127,7 +130,7 @@
 			async search() {
 				const q = String(this.query || '').trim()
 				if (!q) {
-					this.toast('请输入查询内容')
+					this.toast($t('msg.enterQuery'))
 					return
 				}
 				// 记录本次查询的类型与关键词，结果区据此渲染
@@ -151,7 +154,7 @@
 				return m ? m[1] : ''
 			},
 			async pickDate() {
-				const v = await this.datePick({ value: this.date, title: '查询日期' })
+				const v = await this.datePick({ value: this.date, title: $t('travel.queryDate') })
 				if (!v || v === this.date) return
 				this.date = v
 				// 日期变了就按新日期重查，结果与日期保持一致
@@ -175,7 +178,7 @@
 
 <style>
 	page { background: var(--bg); }
-	.page { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif; -webkit-font-smoothing: antialiased; padding: 20rpx; }
+	.page { font-family: var(--font); -webkit-font-smoothing: antialiased; padding: 20rpx; }
 	.search-box { background: var(--card); border-radius: 14px; padding: 24rpx; margin-bottom: 20rpx; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
 	.toggle-bar { display: flex; margin-bottom: 16rpx; background: var(--fill); border-radius: 12rpx; padding: 4rpx; }
 	.toggle-btn { flex: 1; text-align: center; padding: 12rpx 0; border-radius: 10rpx; font-size: 26rpx; color: var(--secondary); }

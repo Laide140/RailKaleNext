@@ -23,7 +23,7 @@
 				</view>
 			</view>
 			<!-- #ifdef APP-PLUS -->
-			<button type="primary" @click="share">分享</button>
+			<button type="primary" @click="share">{{ $t('common.share') }}</button>
 			<!-- #endif -->
 		</view>
 		<!-- #ifdef APP-PLUS -->
@@ -35,6 +35,8 @@
 </template>
 
 <script>
+	import { t as $t } from '@/common/i18n.js'
+
 	import {
 		version
 	} from '../../package.json'
@@ -78,7 +80,7 @@
 					this.providerList = data;
 				},
 				fail: (error) => {
-					console.log('获取分享通道失败' + JSON.stringify(error));
+					console.log($t('msg.shareChannelFailed') + JSON.stringify(error));
 				}
 			});
 			// #endif
@@ -87,16 +89,16 @@
 			// #ifdef APP-PLUS
 			save() {
 				uni.showActionSheet({
-					itemList: ['保存图片到相册'],
+					itemList: [$t('msg.saveImageToAlbum')],
 					success: () => {
 						plus.gallery.save('https://img.cdn.aliyun.dcloud.net.cn/guide/uniapp/app_download.png', function() {
 							uni.showToast({
-								title: '保存成功',
+								title: $t('msg.saveSuccess'),
 								icon: 'none'
 							});
 						}, function() {
 							uni.showToast({
-								title: '保存失败，请重试！',
+								title: $t('msg.saveFailedRetry2'),
 								icon: 'none'
 							});
 						});
@@ -106,7 +108,7 @@
 			share(e) {
 				if (this.providerList.length === 0) {
 					uni.showModal({
-						title: '当前环境无分享渠道!',
+						title: $t('msg.noShareChannel'),
 						showCancel: false
 					});
 					return;
@@ -123,7 +125,7 @@
 							scene: this.providerList[res.tapIndex].type && this.providerList[res.tapIndex].type === 'WXSceneTimeline' ?
 								'WXSceneTimeline' : "WXSceneSession",
 							type: (provider === "qq") ? 1 : 0,
-							title: '欢迎体验uni-app',
+							title: $t('msg.welcomeUniapp'),
 							summary: 'uni-app 是一个使用 Vue.js 开发跨平台应用的前端框架',
 							imageUrl: 'https://web-assets.dcloud.net.cn/unidoc/zh/8.jpg',
 							href: "https://m3w.cn/uniapp",

@@ -1,18 +1,19 @@
 <template>
 	<view class="page" :style="themeStyle">
+
 		<!-- 顶部搜索框：输入车次查询时刻表 -->
 		<view class="search-section">
 			<i class="fas fa-search search-icon"></i>
 			<input
 				class="search-input"
 				v-model="train"
-				placeholder="输入车次，如 G1"
+				:placeholder="$t('train.trainPlaceholder')"
 				placeholder-class="search-placeholder"
 				confirm-type="search"
 				@confirm="fetchTimetable"
 			/>
 			<text class="search-cancel" v-if="train" @click="train = ''">✕</text>
-			<view class="search-btn" @click="fetchTimetable">查询</view>
+			<view class="search-btn" @click="fetchTimetable">{{ $t('train.queryBtn') }}</view>
 		</view>
 
 		<view class="train-info" v-if="trainInfo.train_number">
@@ -42,10 +43,10 @@
 						<text class="stop-name">{{ stop.station_name }}</text>
 					</view>
 					<view class="stop-time">
-						<text class="time-label">到达</text>
+						<text class="time-label">{{ $t('train.arrive') }}</text>
 						<text class="time-value">{{ stop.arrive_time || '—' }}</text>
 						<text class="time-sep">|</text>
-						<text class="time-label">出发</text>
+						<text class="time-label">{{ $t('train.depart') }}</text>
 						<text class="time-value">{{ stop.depart_time || '—' }}</text>
 					</view>
 					<view class="stop-stay" v-if="stop.stopover_display">
@@ -56,15 +57,19 @@
 		</view>
 
 		<view class="empty-state" v-if="!loading && stops.length === 0">
-			<text>请输入车次号查询时刻表</text>
+			<text>{{ $t('train.timetablePlaceholder') }}</text>
 		</view>
 		<app-toast ref="toast" />
+		<app-modal ref="modal" />
 		<app-action-sheet ref="sheet" />
 	</view>
 </template>
 
 <script>
+	import { t as $t } from '@/common/i18n.js'
+
 	import { getTrainTimeTable } from '@/service/api.js'
+	import { askRelayTrain } from '@/common/train-relay.js'
 
 	// 'HH:MM' → 当天分钟数；无法解析返回 null
 	function toMinutes(t) {
@@ -159,8 +164,8 @@
 				const base = this.date || formatToday()
 				const y = addDays(base, -1)
 				const idx = await this.sheet({
-					title: `${this.train} 是跨天车次，请选择发车日`,
-					itemList: [`${y} 发车`, `${base} 发车`],
+					title: $t('train.crossDayPick', { train: this.train }),
+					itemList: [$t('train.departOn', { date: y }), $t('train.departOn', { date: base })],
 					cancelText: '取消'
 				})
 				if (idx < 0) return
@@ -172,8 +177,14 @@
 			},
 			async fetchTimetable() {
 				if (!this.train.trim()) {
-					this.toast('请输入车次号')
+					this.toast($t('msg.enterTrainNo'))
 					return
+				}
+				// 调图前后车次可能不一致，先确认是否改查
+				const fixed = await askRelayTrain(this, this.train.trim(), this.date)
+				if (fixed !== this.train.trim()) {
+					this.train = fixed
+					this._departAsked = ''
 				}
 				this.loading = true
 				try {
@@ -181,16 +192,16 @@
 					if (res.code === 0 && res.data) {
 						this.trainInfo = res.data
 						this.stops = res.data.stops || []
-						uni.setNavigationBarTitle({ title: `${this.train}次列车时刻表` })
+						uni.setNavigationBarTitle({ title: $t('train.timetableOf', { train: this.train }) })
 						// 跨天车次：同一车次号每天发一班，需先确认用户要哪一天发的
 						this.askDepartDate(res.data)
 					} else {
 						this.stops = []
-						this.toast(res.msg || '查询失败')
+						this.toast(res.msg || $t('msg.queryFailed'))
 					}
 				} catch (err) {
 					this.stops = []
-					this.toast('网络异常')
+					this.toast($t('msg.networkAbnormal'))
 				} finally {
 					this.loading = false
 				}
@@ -407,4 +418,5 @@
 		color: #999;
 		font-size: 28rpx;
 	}
+
 </style>

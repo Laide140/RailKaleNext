@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    package="io.dcloud.uni_modules.kaleIcon">
+    <application>
+        <!--
+            桌面图标切换：每个非默认图标对应一个 activity-alias。
+
+            ⚠️ 规范（参考 ima-icons 插件的硬性要求）：
+              1. 所有 alias 必须 android:enabled="false"。
+                 写成 true 会让安装后就多出一个图标。
+              2. android:targetActivity 固定为 io.dcloud.PandoraEntry，
+                 且**绝不**禁用该主 Activity —— alias 依赖它启动，
+                 禁用后所有 alias 都点不开，表现为「应用已卸载 / 打不开」。
+              3. 「默认图标」= 不启用任何 alias，直接走主 Activity 入口，
+                 因此这里不需要再声明一个 IconDefault 的 alias。
+        -->
+        <activity-alias
+            android:name="com.railkale.icon.IconRkKale"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/rk_kale"
+            android:label="铁路万花筒"
+            android:targetActivity="io.dcloud.PandoraEntry">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name="com.railkale.icon.IconRkInRg"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/rk_in_rg"
+            android:label="铁路万花行"
+            android:targetActivity="io.dcloud.PandoraEntry">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+    </application>
+</manifest>

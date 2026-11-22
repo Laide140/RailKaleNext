@@ -2,9 +2,9 @@
 	<view class="ap-mask" v-if="visible" @tap="onCancel" @touchmove.stop.prevent="noop">
 		<view class="ap-panel" @tap.stop="noop">
 			<view class="ap-head">
-				<view class="ap-head-btn" @tap="onCancel"><text :style="cancelTextStyle">{{ cancelText }}</text></view>
+				<view class="ap-head-btn" @tap="onCancel"><text :style="cancelTextStyle">{{ cancelText || $t('common.cancel') }}</text></view>
 				<text class="ap-head-title">{{ title }}</text>
-				<view class="ap-head-btn" @tap="onConfirm"><text :style="confirmTextStyle">{{ confirmText }}</text></view>
+				<view class="ap-head-btn" @tap="onConfirm"><text :style="confirmTextStyle">{{ confirmText || $t('common.confirm') }}</text></view>
 			</view>
 
 			<!-- 年 / 月 / 日 三列滚轮 -->
@@ -26,6 +26,8 @@
 </template>
 
 <script>
+	import { t as $t } from '@/common/i18n.js'
+
 	/**
 	 * 自绘日期选择器，替代 <picker mode="date">
 	 *   const v = await this.$refs.datePick.open({ value: '2026-08-17' })
@@ -44,9 +46,9 @@
 		data() {
 			return {
 				visible: false,
-				title: '选择日期',
-				cancelText: '取消',
-				confirmText: '确定',
+				title: $t('travel.pickDate'),
+				cancelText: '',
+				confirmText: '',
 				years: [],
 				months: [],
 				indexes: [0, 0, 0],
@@ -73,9 +75,9 @@
 			noop() {},
 			open(opt) {
 				const o = opt || {}
-				this.title = o.title || '选择日期'
-				this.cancelText = o.cancelText || '取消'
-				this.confirmText = o.confirmText || '确定'
+				this.title = o.title || $t('travel.pickDate')
+				this.cancelText = o.cancelText || $t('common.cancel')
+				this.confirmText = o.confirmText || $t('common.confirm')
 				this.start = parse(o.start)
 				this.end = parse(o.end)
 				const base = parse(o.value) || parse(fmtToday()) || { y: 2026, m: 1, d: 1 }

@@ -1,34 +1,35 @@
 <template>
 	<view class="page" :style="themeStyle">
+
 		<!-- 车站选择 -->
 		<view class="search-box">
-			<text class="search-label">车站名称</text>
-			<input class="search-input" v-model="stationCode" placeholder="如：北京南" @confirm="fetchScreen" />
-			<button class="search-btn" @tap="fetchScreen" :loading="loading">查询</button>
+			<text class="search-label">{{ $t('station.name') }}</text>
+			<input class="search-input" v-model="stationCode" :placeholder="$t('ph.beijingSouth')" @confirm="fetchScreen" />
+			<button class="search-btn" @tap="fetchScreen" :loading="loading">{{ $t('train.queryBtn') }}</button>
 		</view>
 
 		<!-- 状态说明 -->
 		<view class="legend">
-			<view class="legend-item"><view class="legend-dot on-time"></view>正点</view>
-			<view class="legend-item"><view class="legend-dot delay"></view>晚点</view>
-			<view class="legend-item"><view class="legend-dot early"></view>早点</view>
-			<view class="legend-item"><view class="legend-dot checking"></view>检票中</view>
-			<view class="legend-item"><view class="legend-dot stopped"></view>停检</view>
-			<view class="legend-item"><view class="legend-dot canceled"></view>取消</view>
+			<view class="legend-item"><view class="legend-dot on-time"></view>{{ $t('screen.onTime') }}</view>
+			<view class="legend-item"><view class="legend-dot delay"></view>{{ $t('screen.delayed') }}</view>
+			<view class="legend-item"><view class="legend-dot early"></view>{{ $t('screen.early') }}</view>
+			<view class="legend-item"><view class="legend-dot checking"></view>{{ $t('screen.checking') }}</view>
+			<view class="legend-item"><view class="legend-dot stopped"></view>{{ $t('screen.stopped') }}</view>
+			<view class="legend-item"><view class="legend-dot canceled"></view>{{ $t('common.cancel') }}</view>
 		</view>
 
 		<!-- 大屏列表 -->
 		<view class="screen-list" v-if="list.length > 0">
 			<view class="screen-header">
-				<text class="header-time">时间</text>
-				<text class="header-train">车次</text>
-				<text class="header-route">区间</text>
-				<text class="header-status">状态</text>
+				<text class="header-time">{{ $t('common.time') }}</text>
+				<text class="header-train">{{ $t('travel.train') }}</text>
+				<text class="header-route">{{ $t('train.section') }}</text>
+				<text class="header-status">{{ $t('common.status') }}</text>
 			</view>
 			<view class="screen-item" v-for="(item, index) in list" :key="index">
 				<text class="cell-time">{{ item.time }}</text>
 				<text class="cell-train">{{ item.trainNum }}</text>
-				<text class="cell-route">{{ item.trainStartStation }}/{{ item.trainEndStation || '—' }}</text>
+				<text class="cell-route">{{ item.trainStartStation }} ›› {{ item.trainEndStation || '—' }}</text>
 				<view class="cell-status">
 					<text class="status-tag" :class="statusClass(item.bigScreenStatusCode)">{{ item.bigScreenStatus }}</text>
 				</view>
@@ -36,13 +37,15 @@
 		</view>
 
 		<view class="empty-state" v-if="list.length === 0 && !loading">
-			<text>输入车站名称查询大屏信息</text>
+			<text>{{ $t('station.screenPlaceholder') }}</text>
 		</view>
-	</view>
 		<app-toast ref="toast" />
+	</view>
 </template>
 
 <script>
+	import { t as $t } from '@/common/i18n.js'
+
 	import { getStationBigScreen } from '@/service/api.js'
 	import { resolveTelecode } from '@/common/station.js'
 
@@ -69,7 +72,7 @@
 			},
 			async fetchScreen() {
 				if (!this.stationCode.trim()) {
-					this.toast('请输入车站')
+					this.toast($t('msg.enterStation'))
 					return
 				}
 				this.loading = true
@@ -83,11 +86,11 @@
 						}
 					} else {
 						this.list = []
-						this.toast(res.msg || '查询失败')
+						this.toast(res.msg || $t('msg.queryFailed'))
 					}
 				} catch (err) {
 					this.list = []
-					this.toast('网络异常')
+					this.toast($t('msg.networkAbnormal'))
 				} finally {
 					this.loading = false
 				}

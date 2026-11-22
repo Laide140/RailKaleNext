@@ -1,5 +1,6 @@
 <template>
 	<view class="page" :style="themeStyle">
+
 		<!-- 从行程进入时提示正在为哪条行程记录 -->
 		<view class="travel-hint" v-if="travelId">
 			<i class="fas fa-location-crosshairs"></i>
@@ -14,11 +15,11 @@
 			<view class="map-legend">
 				<view class="legend-item">
 					<view class="legend-dot current-dot"></view>
-					<text>当前位置</text>
+					<text>{{ $t('train.currentPos') }}</text>
 				</view>
 				<view class="legend-item">
 					<view class="legend-line"></view>
-					<text>移动路径</text>
+					<text>{{ $t('train.path') }}</text>
 				</view>
 				<view class="legend-item legend-points" v-if="points.length > 1">
 					<text>{{ points.length }} 个轨迹点 · {{ totalDistance.toFixed(1) }} m</text>
@@ -28,24 +29,24 @@
 
 		<!-- 实时速度（总路程 ÷ 测试时间） -->
 		<view class="speed-card">
-			<view class="speed-label">实时速度</view>
+			<view class="speed-label">{{ $t('speed.realtime') }}</view>
 			<view class="speed-value-wrap">
 				<text class="speed-value">{{ currentSpeed.toFixed(1) }}</text>
 				<text class="speed-unit">km/h</text>
 			</view>
 			<view class="speed-meta">
 				<view class="meta-item">
-					<text class="meta-label">最高速度</text>
+					<text class="meta-label">{{ $t('speed.max') }}</text>
 					<text class="meta-value">{{ maxSpeed.toFixed(1) }} km/h</text>
 				</view>
 				<view class="meta-sep"></view>
 				<view class="meta-item">
-					<text class="meta-label">测试时长</text>
+					<text class="meta-label">{{ $t('speed.duration') }}</text>
 					<text class="meta-value">{{ elapsedText }}</text>
 				</view>
 				<view class="meta-sep"></view>
 				<view class="meta-item">
-					<text class="meta-label">累计距离</text>
+					<text class="meta-label">{{ $t('train.totalDistance') }}</text>
 					<text class="meta-value">{{ totalDistance.toFixed(0) }} m</text>
 				</view>
 			</view>
@@ -54,15 +55,15 @@
 		<!-- 坐标 -->
 		<view class="coord-card" v-if="hasFix">
 			<view class="coord-row">
-				<text class="coord-label">经度</text>
+				<text class="coord-label">{{ $t('common.lng') }}</text>
 				<text class="coord-value">{{ longitude.toFixed(6) }}</text>
 			</view>
 			<view class="coord-row">
-				<text class="coord-label">纬度</text>
+				<text class="coord-label">{{ $t('common.lat') }}</text>
 				<text class="coord-value">{{ latitude.toFixed(6) }}</text>
 			</view>
 			<view class="coord-row" v-if="accuracy">
-				<text class="coord-label">精度</text>
+				<text class="coord-label">{{ $t('common.precision') }}</text>
 				<text class="coord-value">±{{ accuracy.toFixed(0) }} 米</text>
 			</view>
 		</view>
@@ -71,7 +72,7 @@
 		<view class="control-section">
 			<button class="start-btn" :class="{ recording: recording }" @tap="toggleTrack">
 				<i class="fas" :class="recording ? 'fa-stop' : 'fa-play'" style="font-size: 20px;"></i>
-				<text>{{ recording ? '停止' : '开始' }}</text>
+				<text>{{ recording ? $t('speed.stop') : $t('speed.start') }}</text>
 			</button>
 			<view class="status-row">
 				<view class="status-dot" :class="{ active: recording, error: error }"></view>
@@ -82,6 +83,8 @@
 </template>
 
 <script>
+	import { t as $t } from '@/common/i18n.js'
+
 	import { getKey } from '@/common/keys.js'
 	import { wgs84ToGcj02 } from '@/service/api.js'
 	import { getTravel, addGpsPoint } from '@/common/travel.js'
@@ -95,7 +98,7 @@
 				travelId: '',
 				travelTrain: '',
 				savedPoints: 0,
-				statusText: '点击开始进行定位测速',
+				statusText: $t('msg.tapToStartSpeed'),
 				mapReady: false,
 				hasFix: false,
 				longitude: 0,
@@ -109,6 +112,7 @@
 				maxSpeed: 0,          // km/h（相邻定位瞬时速度的最大值）
 				// 运行时
 				watchId: null,        // 浏览器 geolocation watch id
+				plusWatchId: null,    // App 端 plus.geolocation watch id
 				_pollTimer: null,     // 非 H5 兜底的轮询定时器
 				startTs: 0,           // 本轮测速开始时间戳（驱动测试时长，不能带 _ 前缀）
 				nowTs: 0,             // 当前时间戳（驱动测试时长刷新，不能带 _ 前缀）
@@ -220,7 +224,7 @@
 					s.src = 'https://webapi.amap.com/maps?v=2.0&key=' + encodeURIComponent(key)
 					s.async = true
 					s.onload = resolve
-					s.onerror = () => reject(new Error('高德地图加载失败'))
+					s.onerror = () => reject(new Error($t('msg.amapLoadFailed')))
 					document.head.appendChild(s)
 				})
 
@@ -228,7 +232,7 @@
 					// 等待容器 DOM 就绪
 					this.$nextTick(() => {
 						const el = document.getElementById('amapContainer')
-						if (!el) { this.statusText = '地图容器初始化失败'; return }
+						if (!el) { this.statusText = $t('msg.mapInitFailed'); return }
 						this.map = new window.AMap.Map('amapContainer', {
 							zoom: 16,
 							mapStyle: 'amap://styles/fresh',
@@ -254,8 +258,8 @@
 						this.$nextTick(() => { this._sizeCanvas(); this.redrawPath() })
 						this.mapReady = true
 						this.statusText = this.points.length
-							? '已载入历史轨迹，点击开始继续测速'
-							: '点击开始进行定位测速'
+							? $t('msg.trackRestored')
+							: $t('msg.tapToStartSpeed')
 						// 有历史轨迹时把视野拉到轨迹上，否则用户看不到已有路径。
 						// 不用 setFitView：它依赖地图已完成首帧渲染，此处调用时常常无效。
 						// 延迟一拍再对齐：地图刚建好时 setZoom/setCenter 会被内部
@@ -266,7 +270,7 @@
 						this.drawPlaceholder()
 					})
 				}).catch(() => {
-					this.statusText = '高德地图加载失败'
+					this.statusText = $t('msg.amapLoadFailed')
 					this.error = true
 				})
 			},
@@ -609,7 +613,7 @@
 				this.nowTs = this.startTs
 				this.recording = true
 				this.error = false
-				this.statusText = '正在获取定位权限…'
+				this.statusText = $t('msg.gettingLocationPermission')
 				this.redrawPath()
 
 				// 平台差异：
@@ -624,13 +628,39 @@
 							err => this.handleGeolocationError(err),
 							{ enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
 						)
-						this.statusText = '正在实时定位…'
+						this.statusText = $t('msg.realtimeLocating')
 						return
 					} catch (e) { /* 落到下方轮询兜底 */ }
 				}
 				// #endif
 
-				// 非 H5，或 H5 下 watchPosition 不可用时的轮询方案
+				// #ifdef APP-PLUS
+				// App 端用 plus.geolocation：支持高精度与持续推送，
+				// uni.getLocation 丢了 enableHighAccuracy / maximumAge，
+				// 且只能轮询，测速采样太稀疏。
+				if (typeof plus !== 'undefined' && plus.geolocation) {
+					try {
+						this.plusWatchId = plus.geolocation.watchPosition(
+							pos => {
+								// plus 的坐标在 pos.coords，字段名与浏览器一致
+								this.handleFix(pos.coords)
+							},
+							err => this.handleLocationFail(err),
+							{
+								enableHighAccuracy: true,
+								maximumAge: 0,
+								timeout: 15000,
+								// provider 留空由系统自选（GPS + 网络混合）
+								geocode: false
+							}
+						)
+						this.statusText = $t('msg.realtimeLocating')
+						return
+					} catch (e) { /* 落到下方兜底 */ }
+				}
+				// #endif
+
+				// 小程序等平台：只能轮询
 				const timer = setInterval(() => {
 					if (!this.recording) { clearInterval(timer); return }
 					uni.getLocation({
@@ -640,8 +670,7 @@
 					})
 				}, 2000)
 				this._pollTimer = timer
-				this.statusText = '正在实时定位…'
-				// 立即取一次，避免等 2 秒才出数
+				this.statusText = $t('msg.realtimeLocating')
 				uni.getLocation({
 					type: 'wgs84',
 					success: res => this.handleFix(res),
@@ -652,14 +681,14 @@
 			// uni.getLocation 失败处理：权限被拒时给出可操作提示
 			handleLocationFail(err) {
 				const msg = (err && (err.errMsg || err.message)) || ''
-				console.error('getLocation 失败', err)
+				console.error($t('msg.getLocationFailed'), err)
 				if (msg.indexOf('deny') >= 0 || msg.indexOf('auth') >= 0 || msg.indexOf('permission') >= 0) {
 					this.error = true
 					this.recording = false
-					this.statusText = '定位权限被拒绝，请在系统设置中开启'
+					this.statusText = $t('msg.locateDeniedSystem')
 					this.clearWatch()
 				} else if (!this.hasFix) {
-					this.statusText = '正在获取定位…（首次定位可能较慢）'
+					this.statusText = $t('msg.gettingLocation')
 				}
 			},
 
@@ -740,7 +769,7 @@
 					} catch (e) {}
 					setTimeout(done, 260)
 				}
-				if (this.recording) this.statusText = '正在实时测速…'
+				if (this.recording) this.statusText = $t('msg.realtimeSpeeding')
 				this.startDrawLoop()
 			},
 
@@ -749,15 +778,15 @@
 				if (err && err.code === 1) {
 					this.error = true
 					this.recording = false
-					this.statusText = '定位权限被拒绝，请在浏览器设置中允许'
+					this.statusText = $t('msg.locateDeniedBrowser')
 				} else if (err && err.code === 2) {
-					this.statusText = '定位暂时不可用，正在重试…'
+					this.statusText = $t('msg.locateUnavailable')
 				} else if (err && err.code === 3) {
-					this.statusText = '定位超时，正在重试…'
+					this.statusText = $t('msg.locateTimeout')
 				} else {
 					this.error = true
 					this.recording = false
-					this.statusText = '定位失败，请稍后再试'
+					this.statusText = $t('msg.locateFailed')
 				}
 			},
 
@@ -777,7 +806,16 @@
 					}
 					this.watchId = null
 				}
-				// 清理非 H5 兜底的轮询定时器
+				// 清理 App 端 plus 定位 watch
+				if (this.plusWatchId != null) {
+					try {
+						if (typeof plus !== 'undefined' && plus.geolocation) {
+							plus.geolocation.clearWatch(this.plusWatchId)
+						}
+					} catch (e) {}
+					this.plusWatchId = null
+				}
+				// 清理小程序兜底的轮询定时器
 				if (this._pollTimer != null) {
 					try { clearInterval(this._pollTimer) } catch (e) {}
 					this._pollTimer = null

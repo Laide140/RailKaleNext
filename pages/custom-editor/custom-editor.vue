@@ -1,5 +1,6 @@
 <template>
 	<view class="editor" :style="themeStyle">
+
 		<!-- 卡片列表（drop zone） -->
 		<view class="cards-area">
 			<view
@@ -10,7 +11,7 @@
 				:style="cardBgStyle(card)"
 			>
 				<view class="cz-top">
-					<input class="cz-title" v-model="card.title" placeholder="卡片标题" />
+					<input class="cz-title" v-model="card.title" :placeholder="$t('settings.cardTitle')" />
 					<view class="cz-actions">
 						<text class="cz-action" @tap="pickBg(ci)"><i class="fas fa-image"></i></text>
 						<text class="cz-action" @tap="renameCard(ci)"><i class="fas fa-pen"></i></text>
@@ -26,27 +27,27 @@
 						<i class="fas fa-times cz-feature-x"></i>
 					</view>
 					<view class="cz-feature add-hint" v-if="!card.features.length">
-						<text>拖拽下方图标到此，或点按图标添加</text>
+						<text>{{ $t('settings.dragHint') }}</text>
 					</view>
 				</view>
 
 				<!-- 卡片主题色 -->
 				<view class="cz-colors">
-					<text class="cz-colors-label">主题色</text>
+					<text class="cz-colors-label">{{ $t('settings.theme') }}</text>
 					<view class="cz-color-dot" v-for="c in cardColors" :key="c" :style="{ backgroundColor: c }" :class="{ on: card.color === c }" @tap="card.color = c"></view>
-					<view class="cz-remove-bg" v-if="card.bgImage" @tap="card.bgImage = ''"><i class="fas fa-eraser"></i> 移除背景图</view>
+					<view class="cz-remove-bg" v-if="card.bgImage" @tap="card.bgImage = ''"><i class="fas fa-eraser"></i> {{ $t('settings.removeBg') }}</view>
 				</view>
 			</view>
 
 			<view class="add-card-btn" @tap="addCard">
 				<i class="fas fa-plus"></i>
-				<text>添加卡片</text>
+				<text>{{ $t('settings.addCard') }}</text>
 			</view>
 		</view>
 
 		<!-- 功能托盘（固定底部，可拖拽） -->
 		<view class="tray">
-			<text class="tray-title">拖拽功能到卡片</text>
+			<text class="tray-title">{{ $t('settings.dragToCard') }}</text>
 			<view class="tray-icons">
 				<view
 					class="tray-icon"
@@ -76,15 +77,17 @@
 
 		<!-- 保存 -->
 		<view class="save-bar">
-			<button class="save-btn" @tap="save">保存布局</button>
+			<button class="save-btn" @tap="save">{{ $t('settings.saveLayout') }}</button>
 		</view>
-	</view>
 		<app-toast ref="toast" />
 		<app-modal ref="modal" />
 		<app-action-sheet ref="sheet" />
+	</view>
 </template>
 
 <script>
+	import { t as $t } from '@/common/i18n.js'
+
 	import { FEATURES, getFeature } from '@/common/features.js'
 	import { genId } from '@/common/settings.js'
 
@@ -127,7 +130,7 @@
 			addCard() {
 				this.cards.push({
 					id: genId('card'),
-					title: '新卡片',
+					title: $t('settings.newCard'),
 					color: '#007aff',
 					bgImage: '',
 					features: []
@@ -135,17 +138,17 @@
 			},
 			async deleteCard(ci) {
 				const res = await this.dialog({
-					title: '删除卡片',
-					content: `确定删除「${this.cards[ci].title || '未命名'}」吗？`
+					title: $t('settings.deleteCard'),
+					content: $t('settings.deleteCardAsk', { name: this.cards[ci].title || $t('msg.unnamed') })
 				})
 				if (res.confirm) this.cards.splice(ci, 1)
 			},
 			async renameCard(ci) {
 				const card = this.cards[ci]
 				const res = await this.dialog({
-					title: '重命名卡片',
+					title: $t('settings.renameCard'),
 					editable: true,
-					placeholderText: '卡片名称',
+					placeholderText: $t('settings.cardName'),
 					content: card.title
 				})
 				if (res.confirm && res.content) card.title = res.content
@@ -232,28 +235,28 @@
 				const card = this.cards[ci]
 				if (!card) return
 				if (card.features.includes(f.id)) {
-					this.toast('该功能已存在')
+					this.toast($t('msg.featureExists'))
 					return
 				}
 				card.features.push(f.id)
-				this.toast(`已添加到「${card.title || '卡片'}」`)
+				this.toast(`已添加到「${card.title || $t('settings.card')}」`)
 			},
 			// 兜底：点按添加
 			async tapAddFeature(f) {
 				if (this.dragging) return
 				if (!this.cards.length) {
-					this.toast('请先添加卡片')
+					this.toast($t('msg.addCardFirst'))
 					return
 				}
-				const items = this.cards.map((c, i) => ({ text: `${c.title || '卡片'}（${c.features.length}项）`, index: i }))
+				const items = this.cards.map((c, i) => ({ text: `${c.title || $t('settings.card')}（${c.features.length}项）`, index: i }))
 				const idx = await this.sheet({
-					title: '添加到卡片',
+					title: $t('settings.addToCard'),
 					itemList: items.map(i => i.text)
 				})
 				if (idx < 0) return
 				const card = this.cards[items[idx].index]
 				if (card.features.includes(f.id)) {
-					this.toast('该功能已存在')
+					this.toast($t('msg.featureExists'))
 					return
 				}
 				card.features.push(f.id)
@@ -268,7 +271,7 @@
 				}))
 				this.$store.commit('setSettings', { customCards: clean })
 				this.$store.commit('setSettings', { homeLayout: 'custom' })
-				this.toast('布局已保存', 'success')
+				this.toast($t('msg.layoutSaved'), 'success')
 				setTimeout(() => uni.navigateBack(), 500)
 			}
 		}

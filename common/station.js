@@ -11,6 +11,7 @@ const CACHE_TTL = 7 * 24 * 3600 * 1000   // 车站表一周更新一次足够
 let cache = null
 let nameToTelecode = null
 let telecodeToName = null
+let nameToPinyin = null
 let loadingPromise = null   // 并发去重：避免同时多个请求重复拉取车站表
 
 /** 从本地存储读取车站表缓存 */
@@ -38,9 +39,15 @@ function writeCache(list) {
 function buildMaps(list) {
 	nameToTelecode = {}
 	telecodeToName = {}
+	nameToPinyin = {}
 	for (const s of list) {
 		if (s.name) nameToTelecode[s.name.trim()] = s.telecode
 		if (s.telecode) telecodeToName[s.telecode.trim().toUpperCase()] = s.name
+		// 站名 → 全拼（首字母大写，用于票面拼音行）
+		const py = String(s.pinyin || '').trim()
+		if (s.name && py) {
+			nameToPinyin[s.name.trim()] = py.charAt(0).toUpperCase() + py.slice(1)
+		}
 	}
 }
 
@@ -92,6 +99,21 @@ export async function getTelecode(name) {
 }
 
 /**
+ * 根据中文站名获取全拼（首字母大写）
+ * @param {string} name - 中文站名（如 "北京南"）
+ * @returns {Promise<string|null>} 如 "Beijingnan"
+ */
+export async function getPinyin(name) {
+	if (!name) return null
+	try {
+		await loadStations()
+	} catch (e) {
+		return null
+	}
+	return (nameToPinyin && nameToPinyin[String(name).trim()]) || null
+}
+
+/**
  * 根据电报码获取中文名
  * @param {string} telecode - 电报码（如 "VNP"）
  * @returns {Promise<string|null>} 中文名或 null
@@ -129,6 +151,51 @@ export async function resolveTelecode(input) {
 }
 
 /**
+ * 按关键词匹配车站（用于搜索候选，模糊匹配）
+ * 排序：名称完全相等 > 名称前缀 > 名称包含 > 拼音前缀
+ * @param {string} kw 关键词
+ * @param {number} [limit] 最多返回条数，0 或不传表示不限
+ * @returns {Promise<Array<{name:string, telecode:string, city:string}>>}
+ */
+export async function matchStations(kw, limit) {
+  const q = String(kw || '').trim()
+  if (!q) return []
+  const list = await getStationList()
+  const low = q.toLowerCase()
+  const hit = []
+
+  for (const s of list) {
+    if (!s.name) continue
+    const name = s.name
+    const py = String(s.pinyin || '').toLowerCase()
+    let score = 0
+    if (name === q) score = 4
+    else if (name.startsWith(q)) score = 3
+    else if (name.includes(q)) score = 2
+    else if (py.startsWith(low)) score = 1
+    if (score > 0) hit.push({ score, name, telecode: s.telecode || '', city: s.city || '' })
+  }
+
+  hit.sort((a, b) => b.score - a.score || a.name.length - b.name.length)
+  const out = limit ? hit.slice(0, limit) : hit
+  return out.map(x => ({ name: x.name, telecode: x.telecode, city: x.city }))
+}
+
+/**
+ * 车站页用：只保留站名与关键词完全一致的车站
+ * @param {string} kw 关键词
+ * @returns {Promise<Array<{name:string, telecode:string, city:string}>>}
+ */
+export async function findStationExact(kw) {
+  const q = String(kw || '').trim()
+  if (!q) return []
+  const list = await getStationList()
+  return list
+    .filter(s => s.name === q)
+    .map(s => ({ name: s.name, telecode: s.telecode || '', city: s.city || '' }))
+}
+
+/**
  * 获取完整车站列表（用于搜索/补全）
  */
 export async function getStationList() {
@@ -140,5 +207,7 @@ export default {
   getTelecode,
   getName,
   resolveTelecode,
-  getStationList
+  getStationList,
+  matchStations,
+  findStationExact
 }

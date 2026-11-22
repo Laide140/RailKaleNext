@@ -1,14 +1,17 @@
 <template>
 	<view class="page" :style="themeStyle">
+
 		<web-view :src="mapUrl"></web-view>
 		<view class="loading-badge" v-if="loadingText">
 			<text class="badge-province">{{ loadingText }}</text>
 		</view>
-	</view>
 		<app-modal ref="modal" />
+		</view>
 </template>
 
 <script>
+	import { t as $t } from '@/common/i18n.js'
+
 import { getKey } from '@/common/keys.js'
 import { getApiBase } from '@/service/api.js'
 
@@ -45,7 +48,7 @@ function loadJSON(url) {
 					resolve(typeof r.data === 'string' ? JSON.parse(r.data) : r.data)
 				} catch (e) {
 					// 非 JSON 响应（如错误页）时 reject，避免 Promise 悬挂导致下载流程卡死
-					reject(new Error('响应不是合法 JSON'))
+					reject(new Error($t('msg.invalidJson')))
 				}
 			},
 			fail: reject
@@ -109,7 +112,7 @@ export default {
 					console.log('[路网] 缓存完整 ' + cached.files.length + ' 个文件')
 					for (var i = 0; i < cached.files.length; i++) {
 						var f = cached.files[i]
-						this.loadingText = '正在加载' + provinceName(f.name) + '（' + (i+1) + '/' + cached.files.length + '）'
+						this.loadingText = $t('msg.loadingData') + provinceName(f.name) + '（' + (i+1) + '/' + cached.files.length + '）'
 						this.inject(f.features)
 					}
 					console.log('[路网] 注入完成')
@@ -122,7 +125,7 @@ export default {
 				console.log('[路网] 部分缓存 ' + cached.files.length + '/' + FILE_LIST.length + ', 缺 ' + missCount + ' 个约 ' + missMB + 'MB')
 				var netType = await this.getNetworkType()
 				if (netType !== 'wifi' && netType !== 'ethernet') {
-					var ok = await this.confirm('已缓存' + cached.cachedMB.toFixed(1) + 'MB，还需下载约' + missMB + 'MB，将使用移动数据，确定吗？')
+					var ok = await this.confirm($t('msg.cached') + cached.cachedMB.toFixed(1) + $t('msg.mobileDataRemaining') + missMB + $t('msg.mobileDataConfirm'))
 					if (!ok) { this.loadingText = ''; return }
 				}
 				// 只下载缺失的
@@ -135,7 +138,7 @@ export default {
 						if (cached.files[j].name === name) { already = true; break }
 					}
 					if (already) continue
-					this.loadingText = '正在下载' + provinceName(fn) + '（' + (i+1) + '/' + FILE_LIST.length + '）'
+					this.loadingText = $t('msg.downloading2') + provinceName(fn) + '（' + (i+1) + '/' + FILE_LIST.length + '）'
 					try {
 						var gj = await loadJSON(geoBase() + '/' + fn)
 						if (gj && gj.features && gj.features.length) {
@@ -152,14 +155,14 @@ export default {
 			var netType = await this.getNetworkType()
 			console.log('[路网] 网络类型: ' + netType)
 			if (netType !== 'wifi' && netType !== 'ethernet') {
-				var ok = await this.confirm('路网数据共约169MB，将会使用您的移动数据流量，确定吗？')
+				var ok = await this.confirm($t('msg.networkMapConfirm'))
 				if (!ok) { console.log('[路网] 用户取消下载'); this.loadingText = ''; return }
 			}
 
 			console.log('[路网] 开始下载 ' + FILE_LIST.length + ' 个文件')
 			for (var i = 0; i < FILE_LIST.length; i++) {
 				var fn = FILE_LIST[i]
-				this.loadingText = '正在下载' + provinceName(fn) + '（' + (i+1) + '/' + FILE_LIST.length + '）'
+				this.loadingText = $t('msg.downloading2') + provinceName(fn) + '（' + (i+1) + '/' + FILE_LIST.length + '）'
 				console.log('[路网] 下载 ' + (i+1) + '/' + FILE_LIST.length + ' ' + fn)
 				try {
 					var gj = await loadJSON(geoBase() + '/' + fn)
@@ -186,7 +189,7 @@ export default {
 
 		async confirm(msg) {
 			// 自绘对话框；resolve 前必须回到组件 this，不能用普通 function
-			const r = await this.dialog({ title: '提示', content: msg })
+			const r = await this.dialog({ title: $t('common.tip'), content: msg })
 			return r.confirm
 		},
 

@@ -13,6 +13,6 @@ export default {
 	keys: {
 		amap: '你自己的key',     // 高德 Web服务（静态地图、定位）
 		amap_js: '你自己的key',  // 高德 JS API（路网地图）
-		amap_sec: '你自己的key'  // 高德 JS API 安全密钥
+		amap_sec: '你自己的key',  // 高德 JS API 安全密钥
 	}
 }

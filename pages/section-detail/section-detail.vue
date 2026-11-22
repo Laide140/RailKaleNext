@@ -1,12 +1,13 @@
 <template>
 	<view class="detail" :style="themeStyle">
+
 		<view class="hero">
 			<view class="hero-overlay">
 				<view class="hero-icon">
 					<i class="fas" :class="section.icon"></i>
 				</view>
-				<text class="hero-title">{{ section.title }}</text>
-				<text class="hero-subtitle">{{ section.subtitle }}</text>
+				<text class="hero-title">{{ section.titleKey ? $t(section.titleKey) : section.title }}</text>
+				<text class="hero-subtitle">{{ section.subtitleKey ? $t(section.subtitleKey) : section.subtitle }}</text>
 			</view>
 		</view>
 
@@ -15,18 +16,16 @@
 				<view class="grid-icon">
 					<i class="fas grid-icon-text" :class="item.icon"></i>
 				</view>
-				<text class="grid-label">{{ item.label }}</text>
+				<text class="grid-label">{{ item.labelKey ? $t(item.labelKey) : item.label }}</text>
 			</view>
 		</view>
 
-		<view class="footer">
-			<image class="footer-logo" src="https://next.laide.net.cn/d7a80102a3f4bfad07fcab4685262dac.png" mode="aspectFit"></image>
-			<text>铁路万花筒 · RailKale: Next</text>
-		</view>
 	</view>
 </template>
 
 <script>
+	import { t as $t } from '@/common/i18n.js'
+
 	import { SECTIONS, getFeaturesByIds } from '@/common/features.js'
 
 	export default {
@@ -47,7 +46,7 @@
 				const card = this.customCards.find(c => c.id === cardId)
 				if (card) {
 					this.section = {
-						title: card.title || '我的卡片',
+						title: card.title || $t('settings.myCards'),
 						subtitle: '',
 						icon: 'fa-th-large'
 					}
@@ -56,15 +55,19 @@
 			} else {
 				const sec = SECTIONS.find(s => s.id === id)
 				if (sec) {
+					// 一并带上 i18n key，否则标题不会跟着语言切换
 					this.section = {
 						title: sec.title,
+						titleKey: sec.titleKey,
 						subtitle: sec.subtitle,
+						subtitleKey: sec.subtitleKey,
 						icon: sec.icon
 					}
 					this.features = getFeaturesByIds(sec.features)
 				}
 			}
-			uni.setNavigationBarTitle({ title: this.section.title || '功能' })
+			const navTitle = this.section.titleKey ? $t(this.section.titleKey) : (this.section.title || $t('common.features'))
+			uni.setNavigationBarTitle({ title: navTitle })
 		},
 		methods: {
 			goToPage(path) {
@@ -178,15 +181,4 @@
 		text-align: center;
 	}
 
-	.footer {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 6px;
-		text-align: center;
-		padding: 32px 0;
-		font-size: 12px;
-		color: var(--secondary);
-	}
-	.footer-logo { width: 32px; height: 32px; border-radius: 8px; opacity: 0.85; }
 </style>

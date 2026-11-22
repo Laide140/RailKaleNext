@@ -1,9 +1,13 @@
 <template>
 	<view class="card-swipe">
-		<!-- 左滑露出的删除按钮 -->
-		<view class="swipe-delete" @tap.stop="confirmDelete">
+		<!-- 左滑露出的操作按钮：编辑在左，删除在右 -->
+		<view class="swipe-edit" v-if="!item.readonly" @tap.stop="$emit('edit', item)">
+			<i class="fas fa-pen"></i>
+			<text class="del-text">{{ $t('common.edit') }}</text>
+		</view>
+		<view class="swipe-delete" v-if="!item.readonly" @tap.stop="confirmDelete">
 			<i class="fas fa-trash-can"></i>
-			<text class="del-text">删除</text>
+			<text class="del-text">{{ $t('common.delete') }}</text>
 		</view>
 
 		<!-- 卡片本体：左滑时整体左移 -->
@@ -25,6 +29,8 @@
 				<text class="route-station">{{ item.start }}</text>
 				<text class="route-arrow">→</text>
 				<text class="route-station">{{ item.end }}</text>
+				<!-- 导入渠道徽章：仅第三方来源显示；万花筒格式与软件内创建的不标记 -->
+				<text class="src-badge" :class="sourceBadge.cls" v-if="sourceBadge">{{ sourceBadge.label }}</text>
 				<!-- 座席 / 座位号：与始发终到同一行，靠右 -->
 				<text class="seat-text" v-if="seatText">{{ seatText }}</text>
 			</view>
@@ -38,7 +44,7 @@
 		<text class="card-model" v-if="item.model">{{ item.model }}</text>
 
 		<!-- 右侧三个操作按钮：测速 / 车票 / 分享 -->
-		<view class="card-actions">
+		<view class="card-actions" v-if="!hideActions">
 			<view class="act-btn" hover-class="act-hover" @tap.stop="$emit('speed', item)">
 				<i class="fas fa-gauge-high"></i>
 			</view>
@@ -54,15 +60,21 @@
 </template>
 
 <script>
+	import { t as $t } from '@/common/i18n.js'
+
 	import { macaronOf, shortDate } from '@/common/travel.js'
 
-	// 左滑露出的删除按钮宽度
+	// 左滑露出的单个按钮宽度
 	const DEL_W = 76
+	// 编辑 + 删除两个按钮的总宽度
+	const ACTIONS_W = DEL_W * 2
 
 	export default {
 		name: 'travel-card',
 		props: {
-			item: { type: Object, required: true }
+			item: { type: Object, required: true },
+			// 隐藏右侧操作按钮（评价页的只读卡片用）
+			hideActions: { type: Boolean, default: false }
 		},
 		data() {
 			return {
@@ -76,6 +88,20 @@
 		},
 		beforeDestroy() { this.stopMouseDrag() },
 		computed: {
+			/**
+			 * 导入渠道徽章
+			 *
+			 * 只有第三方导入才标记：
+			 *   RailLog（账户同步的行程）   → 蓝色
+			 *   RailTrack（文件导入的行程） → 橙色
+			 * 万花筒自己的 .travel 与软件内创建的行程不显示任何徽章。
+			 */
+			sourceBadge() {
+				const src = String((this.item && this.item.source) || '')
+				if (src === 'raillog') return { label: 'RailLog', cls: 'badge-log' }
+				if (src === 'railtrack') return { label: 'RailTrack', cls: 'badge-track' }
+				return null
+			},
 			swipeStyle() {
 				const t = this._dragging ? 'none' : 'transform .22s ease'
 				return `transform:translateX(${this.offset}px);transition:${t};`
@@ -90,7 +116,7 @@
 			seatText() {
 				const it = this.item
 				const seat = it.seatType || ''
-				const car = it.carNum ? `${it.carNum}车` : ''
+				const car = it.carNum ? $t('travel.carNo', { n: it.carNum }) : ''
 				const no = it.seatNum || ''
 				const place = car + no
 				if (seat && place) return `${seat} ${place}`
@@ -115,13 +141,13 @@
 				if (Math.abs(dx) > 6) this._moved = true
 				const next = this._startOffset + dx
 				// 只能左滑，最多露出删除按钮宽度
-				this.offset = Math.min(0, Math.max(-DEL_W, next))
+				this.offset = Math.min(0, Math.max(-ACTIONS_W, next))
 			},
 			endDrag() {
 				if (!this._dragging) return
 				this._dragging = false
 				// 超过一半就吸附打开，否则回弹
-				this.offset = this.offset < -DEL_W / 2 ? -DEL_W : 0
+				this.offset = this.offset < -ACTIONS_W / 2 ? -ACTIONS_W : 0
 				// 滑开过就抑制紧随其后的点击，避免误进详情页
 				if (this._moved) {
 					setTimeout(() => { this._moved = false }, 50)
@@ -201,6 +227,21 @@
 		background: #FF3B30;
 		i { font-size: 17px; color: #fff; }
 	}
+	/* 编辑按钮：删除左侧 */
+	.swipe-edit {
+		position: absolute;
+		right: 76px;
+		top: 0;
+		bottom: 0;
+		width: 76px;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 4px;
+		background: #0A84FF;
+		i { font-size: 17px; color: #fff; }
+	}
 	.del-text { font-size: 12px; font-weight: 600; color: #fff; }
 
 	.travel-card {
@@ -265,6 +306,26 @@
 		font-size: 13px;
 		color: var(--secondary);
 		font-variant-numeric: tabular-nums;
+	}
+	/* 导入渠道徽章：跟在终点站后面 */
+	.src-badge {
+		flex-shrink: 0;
+		font-size: 10px;
+		font-weight: 700;
+		line-height: 1;
+		padding: 3px 6px;
+		border-radius: 5px;
+		letter-spacing: 0.2px;
+	}
+	/* RailLog：蓝色 */
+	.badge-log {
+		color: #fff;
+		background: rgba(30, 111, 217, 0.85);
+	}
+	/* RailTrack：橙色 */
+	.badge-track {
+		color: #fff;
+		background: rgba(230, 126, 34, 0.85);
 	}
 	/* 座席 / 座位号：跟在终点站右侧 */
 	.seat-text {
