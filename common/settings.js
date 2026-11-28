@@ -28,9 +28,11 @@ export const UI_FONTS = {
 		label: '原神字体',
 		labelKey: 'uiFont.genshin',
 		family: 'RailKaleTheme',
-		file: '/static/font/GeshinFont.ttf',
+		// 用相对路径：H5 可能部署在子路径（线上为 /h5/），
+		// 以 '/' 开头会 404 导致字体永远加载不出来
+		file: 'static/font/GeshinFont.ttf',
 		// 预览图：预渲染「Aa 铁路万花筒」，不依赖字体加载
-		preview: '/static/font/ui-font-genshin.png'
+		preview: 'static/font/ui-font-genshin.png'
 	}
 }
 

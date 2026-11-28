@@ -6,11 +6,8 @@
 			class="amap-web"
 			@message="onMessage"
 		></web-view>
-		<view class="amap-fallback" v-else-if="fallbackSrc">
-			<image class="amap-static" :src="fallbackSrc" mode="aspectFill"></image>
-		</view>
-		<view class="amap-empty" v-else>
-			<text>暂无坐标</text>
+		<view class="amap-empty" v-if="!valid">
+			<text>{{ emptyText }}</text>
 		</view>
 	</view>
 </template>
@@ -21,16 +18,16 @@
 	/**
 	 * 高德地图（web-view 内嵌 JS API）
 	 *
-	 * 用真实地图替代静态图片：支持双指缩放、拖动、点击标注。
-	 * H5 端 web-view 会退化成 iframe，同样可用；小程序端不支持 web-view 时
-	 * 回退到静态地图图片。
+	 * 关键设计：src 只在挂载时构建一次，之后不再变化。
+	 *
+	 * src 一变 web-view 就会整体重载，表现为「marker 丢失、画面闪烁、
+	 * 用户拖动后被打回原位」。所以坐标与标注的后续更新一律走 evalJS
+	 * 注入，让内嵌页自己改，地图实例和用户的拖动/缩放状态都不受影响。
 	 *
 	 * @property {number} lng      中心经度
 	 * @property {number} lat      中心纬度
-	 * @property {string} title    标注标题（站名 / 车次）
+	 * @property {string} title    标注标题（站名）
 	 * @property {number} zoom     初始缩放，默认 16
-	 * @property {string} mode     'station' | 'train'
-	 * @property {Array}  points   列车轨迹点 [{lng,lat}]
 	 * @property {string} height   容器高度，默认 200px
 	 */
 	export default {
@@ -40,14 +37,12 @@
 			lat: { type: [Number, String], default: 0 },
 			title: { type: String, default: '' },
 			zoom: { type: [Number, String], default: 16 },
-			mode: { type: String, default: 'station' },
-			points: { type: Array, default: () => [] },
 			height: { type: String, default: '200px' }
 		},
 		data() {
 			return {
 				src: '',
-				fallbackSrc: ''
+				emptyText: '暂无坐标'
 			}
 		},
 		computed: {
@@ -62,24 +57,22 @@
 			}
 		},
 		watch: {
-			lng() { this.build() },
-			lat() { this.build() },
-			mode() { this.build() }
+			// 坐标变化只更新标注位置，不重建 src
+			lng() { this.pushMarker() },
+			lat() { this.pushMarker() },
+			title() { this.pushMarker() }
 		},
 		mounted() {
-			this.build()
+			this.buildSrc()
 		},
 		methods: {
-			build() {
-				if (!this.valid) {
-					this.src = ''
-					this.fallbackSrc = ''
-					return
-				}
+			/** 只在挂载时构建一次，避免 web-view 重载 */
+			buildSrc() {
+				if (!this.valid) return
 				const key = getKey('amap_js')
 				const sec = getKey('amap_sec')
 				if (!key) {
-					this.src = ''
+					this.emptyText = '未配置地图密钥'
 					return
 				}
 				const q = [
@@ -87,16 +80,11 @@
 					'sec=' + encodeURIComponent(sec),
 					'lng=' + Number(this.lng),
 					'lat=' + Number(this.lat),
-					'zoom=' + Number(this.zoom) || 16,
-					'mode=' + encodeURIComponent(this.mode),
+					'zoom=' + (Number(this.zoom) || 16),
 					'title=' + encodeURIComponent(this.title || '')
 				]
-				if (this.points && this.points.length) {
-					q.push('points=' + encodeURIComponent(JSON.stringify(this.points)))
-				}
 				const qs = q.join('&')
 				// #ifdef H5
-				// 走 baseURI 解析，部署在子路径下也不会命中域名根
 				try {
 					this.src = new URL('static/map.html', document.baseURI).href + '?' + qs
 				} catch (e) {
@@ -107,6 +95,45 @@
 				this.src = '/static/map.html?' + qs
 				// #endif
 			},
+
+			/**
+			 * 把新坐标推给内嵌页
+			 *
+			 * 不重载页面，内嵌页自己移动已有标注，
+			 * 因此用户当前的地图视角不会被重置。
+			 */
+			pushMarker() {
+				if (!this.src || !this.valid) return
+				const payload = JSON.stringify({
+					lng: Number(this.lng),
+					lat: Number(this.lat),
+					title: this.title || ''
+				})
+				const code = 'window.__setMarker && window.__setMarker(' + payload + ')'
+
+				// #ifdef APP-PLUS
+				try {
+					const pages = getCurrentPages()
+					const page = pages[pages.length - 1]
+					const pageWv = page && page.$getAppWebview && page.$getAppWebview()
+					const list = pageWv && pageWv.children ? pageWv.children() : []
+					for (const wv of list) {
+						if (wv && wv.evalJS) {
+							wv.evalJS(code)
+							return
+						}
+					}
+				} catch (e) {}
+				// #endif
+
+				// #ifdef H5
+				try {
+					const ifr = document.querySelector('.amap-web iframe, iframe.amap-web')
+					if (ifr && ifr.contentWindow) ifr.contentWindow.eval(code)
+				} catch (e) {}
+				// #endif
+			},
+
 			onMessage(e) {
 				this.$emit('message', e)
 			}
@@ -121,22 +148,19 @@
 		border-radius: 12px;
 		overflow: hidden;
 		background: var(--bg);
-		// web-view 是原生组件，需要显式尺寸
-		-webkit-overflow-scrolling: touch;
 	}
 	.amap-web {
 		width: 100%;
 		height: 100%;
 		display: block;
 	}
-	.amap-fallback,
 	.amap-empty {
-		width: 100%;
-		height: 100%;
+		position: absolute;
+		inset: 0;
 		display: flex;
 		align-items: center;
 		justify-content: center;
+		font-size: 13px;
+		color: var(--secondary);
 	}
-	.amap-static { width: 100%; height: 100%; }
-	.amap-empty { font-size: 13px; color: var(--secondary); }
 </style>

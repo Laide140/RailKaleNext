@@ -108,35 +108,47 @@
 							</view>
 						</view>
 					</view>
+					<!-- 证件类型：只有 4 个选项，直接平铺成选项片
+					     不用再弹一层选择器（弹窗里再弹选择器本来就别扭） -->
 					<view class="cf-row">
-						<view class="cf-field" :class="{ err: errors.identity }">
-							<text class="cf-label">{{ $t('travelTicket.identity') }}</text>
-							<input class="cf-input" v-model="cf.identity" @input="clearErr('identity')" />
-							<view class="cf-err" v-if="errors.identity">
-								<text class="cf-err-icon">!</text><text class="cf-err-text">{{ $t('travelTicket.required') }}</text>
+						<view class="cf-field cf-full">
+							<text class="cf-label">{{ $t('travelTicket.idType') }}</text>
+							<view class="id-chips">
+								<view
+									class="id-chip"
+									v-for="t in idTypeList"
+									:key="t.code"
+									:class="{ on: cf.idType === t.code }"
+									@tap="selectCfIdType(t.code)"
+								>
+									<text>{{ t.label }}</text>
+								</view>
 							</view>
 						</view>
+					</view>
+					<view class="cf-row">
+						<view class="cf-field cf-full" :class="{ err: errors.identity }">
+							<text class="cf-label">{{ $t('travelTicket.identity') }}</text>
+							<input
+								class="cf-input"
+								v-model="cf.identity"
+								:placeholder="identityPlaceholder"
+								placeholder-class="ph"
+								@input="onIdentityInput"
+							/>
+							<view class="cf-err" v-if="errors.identity">
+								<text class="cf-err-icon">!</text>
+								<text class="cf-err-text">{{ errors.identityFormat ? $t('travelTicket.identityFormat') : $t('travelTicket.required') }}</text>
+							</view>
+						</view>
+					</view>
+					<view class="cf-row">
 						<view class="cf-field" :class="{ err: errors.name }">
 							<text class="cf-label">{{ $t('travel.name') }}</text>
 							<input class="cf-input" v-model="cf.name" @input="clearErr('name')" />
 							<view class="cf-err" v-if="errors.name">
 								<text class="cf-err-icon">!</text><text class="cf-err-text">{{ $t('travelTicket.required') }}</text>
 							</view>
-						</view>
-					</view>
-					<view class="cf-row">
-						<view class="cf-field cf-full" :class="{ err: errors.machineCode }">
-							<text class="cf-label">{{ $t('travelTicket.machineCode') }}</text>
-							<input class="cf-input" v-model="cf.machineCode" @input="clearErr('machineCode')" />
-							<view class="cf-err" v-if="errors.machineCode">
-								<text class="cf-err-icon">!</text><text class="cf-err-text">{{ $t('travelTicket.required') }}</text>
-							</view>
-						</view>
-					</view>
-					<view class="cf-row">
-						<view class="cf-field">
-							<text class="cf-label">{{ $t('travelTicket.idType') }}</text>
-							<view class="cf-input cf-pick" @tap="pickCfIdType">{{ idTypeLabel }}</view>
 						</view>
 						<view class="cf-field">
 							<text class="cf-label">{{ $t('travelTicket.marks') }}</text>
@@ -150,6 +162,15 @@
 								>
 									<text>{{ mk.label }}</text>
 								</view>
+							</view>
+						</view>
+					</view>
+					<view class="cf-row">
+						<view class="cf-field cf-full" :class="{ err: errors.machineCode }">
+							<text class="cf-label">{{ $t('travelTicket.machineCode') }}</text>
+							<input class="cf-input" v-model="cf.machineCode" @input="clearErr('machineCode')" />
+							<view class="cf-err" v-if="errors.machineCode">
+								<text class="cf-err-icon">!</text><text class="cf-err-text">{{ $t('travelTicket.required') }}</text>
 							</view>
 						</view>
 					</view>
@@ -194,24 +215,67 @@
 
 		<app-toast ref="toast" />
 		<app-modal ref="modal" />
+		<!-- 选择器必须挂 ref，否则 this.sheet / this.datePick 会退化成
+		     系统 popup 甚至空实现（日期点了完全没反应） -->
+		<app-action-sheet ref="sheet" />
+		<app-date-picker ref="datePick" />
 	</view>
 </template>
 
 <script>
 	import { t as $t } from '@/common/i18n.js'
 
-	import { getTravel, getTicketMeta, updateTravel } from '@/common/travel.js'
-	import { buildBottomTicketNoFromMeta, isValidTicketNo } from '@/common/bottom-ticket-no.js'
+	import { getTravel, getTicketMeta, setTicketMeta, updateTravel } from '@/common/travel.js'
+	import { buildBottomTicketNo, buildBottomTicketNoFromMeta, isValidTicketNo } from '@/common/bottom-ticket-no.js'
 	import { getPinyin } from '@/common/station.js'
 	import { getSeatPrices } from '@/service/api.js'
 	import { renderTicketImage } from '@/common/ticket-image.js'
 	import { nextTicketSeq, formatTicketNo, parseTicketNo } from '@/common/ticketNo.js'
 
-	// 身份证掩码：前 10 位原样，中间 4 位打星，末 4 位原样
-	function maskIdentity(id) {
+	/**
+	 * 证件号掩码
+	 *
+	 * 必须按证件类型区分：旧实现无脑套用身份证的「前 10 + 4 星 + 末 4」，
+	 * 护照号（如 E12345678）会被补成 E12345678****5678 —— 凭空多出数字、
+	 * 长度也变了，印在票面上就是错的。
+	 *
+	 * 身份证 / 港澳台居住证固定 18 位，沿用国铁风格遮罩；
+	 * 其余证件保留首尾、中间等长打星，长度不变。
+	 *
+	 * @param {string} id 证件号
+	 * @param {string} idType 证件类型码（JM / NG / HZ / QT）
+	 * @returns {string}
+	 */
+	function maskIdentity(id, idType) {
 		const s = String(id || '').trim()
-		if (s.length < 8) return s
-		return s.slice(0, 10) + '****' + s.slice(-4)
+		if (!s) return ''
+		const code = String(idType || 'JM')
+		// 只有居民身份证是 18 位固定长度，才套国铁式遮罩；
+		// 港澳通行证、护照等号码长度不一，走等长打星
+		if (code === 'JM' && s.length === 18) {
+			return s.slice(0, 10) + '****' + s.slice(-4)
+		}
+		// 非身份证或长度异常：只保留首尾，中间等长替换
+		if (s.length <= 4) return s
+		return s.slice(0, 2) + '*'.repeat(s.length - 4) + s.slice(-2)
+	}
+
+	/**
+	 * 证件号格式校验（按类型）
+	 *
+	 * 仅做「看起来是不是这类证件」的基础校验，不做校验位计算。
+	 */
+	function identityOk(id, idType) {
+		const s = String(id || '').trim()
+		if (!s) return false
+		const code = String(idType || 'JM')
+		// 居民身份证：17 位数字 + 校验位（数字或 X）
+		if (code === 'JM') return /^\d{17}[\dXx]$/.test(s)
+		// 往来港澳通行证：C/G + 8~10 位数字，也允许纯数字旧号
+		if (code === 'NG') return /^[A-Za-z]?\d{8,10}$/.test(s)
+		// 护照：字母开头，字母数字混合，5~20 位
+		if (code === 'HZ') return /^[A-Za-z][A-Za-z0-9]{4,19}$/.test(s)
+		return s.length >= 4
 	}
 
 	/**
@@ -247,6 +311,18 @@
 		},
 		computed: {
 			/** 当前证件类型的中文名 */
+			/** 证件类型选项（函数式，切换语言会自动重算） */
+			idTypeList() {
+				return idTypes()
+			},
+			/** 证件号输入提示：跟着类型变，避免用户在身份证栏填护照号 */
+			identityPlaceholder() {
+				const code = (this.cf && this.cf.idType) || this.idType || 'JM'
+				if (code === 'JM') return $t('travelTicket.phIdCard')
+				if (code === 'NG') return $t('travelTicket.phPermit')
+				if (code === 'HZ') return $t('travelTicket.phPassport')
+				return $t('travelTicket.phOther')
+			},
 			idTypeLabel() {
 				const code = (this.cf && this.cf.idType) || this.idType || 'JM'
 				const one = idTypes().find((x) => x.code === code)
@@ -349,7 +425,7 @@
 				return {
 					upperNo: upperStr,
 					lowerNo: formatTicketNo(upper + 1),
-					identity: raw ? maskIdentity(raw) : '',
+					identity: raw ? maskIdentity(raw, idType) : '',
 					machineCode,
 					idType
 				}
@@ -365,11 +441,41 @@
 			 * @param {Object} meta 打票元数据，用于预填票号/票价/席别等
 			 * @returns {Promise<Object|null>} 确认后的字段；取消返回 null
 			 */
+			/**
+			 * 生成默认底票号（无扫码元数据时）
+			 *
+			 * 底票号形如 65948 3 0230 407 W085468：
+			 * TMISM(5) + 售票点类型(1) + 窗口(4) + 月日(4) + 票号。
+			 * 手工行程拿不到真实 TMISM，用预留值 00000 占位。
+			 */
+			defaultBottomNo(ticketNo, item) {
+				const it = item || this.item || {}
+				const no = ticketNo || ''
+				// 从行程日期里取月日，取不到就用今天
+				let mo = ''
+				let dy = ''
+				const mm = /(\d{4})-(\d{2})-(\d{2})/.exec(String(it.date || ''))
+				if (mm) {
+					mo = Number(mm[2])
+					dy = Number(mm[3])
+				} else {
+					const d = new Date()
+					mo = d.getMonth() + 1
+					dy = d.getDate()
+				}
+				return buildBottomTicketNo({
+					ticketNo: no,
+					issueMonth: mo,
+					issueDay: dy
+				})
+			},
 			async openConfirm(meta) {
 				const it = this.item || {}
 				const m = meta || {}
 				const seq = nextTicketSeq()
 				this.idType = this.idType || 'JM'
+				// 先定票号：确认表单与底票号必须用同一个
+				const upperNo = m.ticketNo || formatTicketNo(seq)
 				this.cf = {
 					train: it.train || '',
 					date: it.date || '',
@@ -380,12 +486,16 @@
 					carNum: String(it.carNum || ''),
 					seatNum: String(it.seatNum || ''),
 					seatType: it.seatType || m.classText || '',
-					ticketNo: m.ticketNo || formatTicketNo(seq),
+					ticketNo: upperNo,
 					// 身份证与姓名字段必填，但默认给占位值，用户可直接改成真实值
-					identity: it.identity || '000000000000000000',
-					name: it.name || '',
-					machineCode: buildBottomTicketNoFromMeta(m) || '',
-					idType: this.idType,
+					// 证件号默认留空：不再预填 18 个 0 的假号码。
+					// 票面要印的是真实号码，占位值只会印出一个不存在的身份。
+					identity: m.identity || it.identity || '',
+					name: m.name || it.name || '',
+					// 底票号：扫码行程用真实元数据；手工行程按出票日期造一个
+					// 合法默认值，避免该字段空着导致永远校验不过、出不了票
+					machineCode: m.machineCode || buildBottomTicketNoFromMeta(m) || this.defaultBottomNo(upperNo, it),
+					idType: m.idType || this.idType,
 					marks: Object.assign(
 						{ child: false, student: false, online: false, discount: false },
 						Object.keys(it.marks || {}).length ? it.marks : (m.ticketMarks || {})
@@ -439,6 +549,12 @@
 				for (const k of need) {
 					if (!String(cf[k] == null ? '' : cf[k]).trim()) e[k] = true
 				}
+				// 证件号要和证件类型对得上：身份证 18 位、护照字母数字等，
+				// 否则票面上会印一个与类型矛盾的号码
+				if (!e.identity && !identityOk(cf.identity, cf.idType)) {
+					e.identity = true
+					e.identityFormat = true
+				}
 				return e
 			},
 			async confirmGenerate() {
@@ -475,6 +591,19 @@
 				this.$set(this.item, 'seatType', patch.seatType)
 				this.$set(this.item, 'marks', Object.assign({}, cf.marks))
 
+				// 票面私有字段（证件号/证件类型/票号/机器码）存进打票元数据，
+				// 下次进确认表单自动带回，不用每次重填；这些字段不进卡片、不参与导出
+				try {
+					const prev = getTicketMeta(this.item.id) || {}
+					setTicketMeta(this.item.id, Object.assign({}, prev, {
+						ticketNo: patch.ticketNo || cf.ticketNo || '',
+						machineCode: cf.machineCode || '',
+						identity: cf.identity || '',
+						idType: cf.idType || '',
+						name: cf.name || ''
+					}))
+				} catch (e) {}
+
 				this.confirming = false
 				const r = this.cfResolve
 				this.cfResolve = null
@@ -486,15 +615,17 @@
 				const v = await this.datePick({ value: this.cf.date })
 				if (v) this.cf.date = v
 			},
-			/** 选择证件类型 */
-			async pickCfIdType() {
-				const idx = await this.sheet({
-					title: $t('travelTicket.idType'),
-					itemList: idTypes().map((x) => x.label)
-				})
-				if (idx < 0) return
-				const t = idTypes()[idx]
-				if (t) this.cf.idType = t.code
+			/** 选中证件类型（选项片直接点，不弹选择器） */
+			selectCfIdType(code) {
+				if (!this.cf) return
+				this.cf.idType = code
+				// 换了类型，之前的格式判定作废，让用户重新看到提示
+				if (this.errors.identityFormat) this.$set(this.errors, 'identityFormat', false)
+			},
+			/** 证件号输入：清掉必填/格式两种错误标记 */
+			onIdentityInput() {
+				this.clearErr('identity')
+				if (this.errors.identityFormat) this.$set(this.errors, 'identityFormat', false)
 			},
 			toggleCfMark(key) {
 				if (!this.cf) return
@@ -513,7 +644,7 @@
 					const info = {
 						upperNo: cf.ticketNo,
 						machineCode: cf.machineCode,
-						identity: cf.identity ? maskIdentity(cf.identity) : '',
+						identity: cf.identity ? maskIdentity(cf.identity, cf.idType) : '',
 						idType: cf.idType
 					}
 					const it = this.item
@@ -671,7 +802,22 @@
 		background: var(--bg);
 		padding: 0 12px; font-size: 14px; color: var(--text);
 	}
-	.cf-pick { display: flex; align-items: center; }
+	/* 证件类型选项片 */
+	.id-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 0; }
+	.id-chip {
+		padding: 7px 14px;
+		border-radius: 9px;
+		background: var(--bg);
+		font-size: 13px;
+		color: var(--secondary);
+		border: 1.5px solid transparent;
+		&.on {
+			background: var(--theme-soft);
+			border-color: var(--theme);
+			color: var(--theme-text);
+			font-weight: 600;
+		}
+	}
 	.cf-field.err .cf-input { box-shadow: inset 0 0 0 1.5px #D92B2B; }
 	.cf-err {
 		display: flex; align-items: center; gap: 4px;

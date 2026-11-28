@@ -11,7 +11,7 @@
 
 import {
 	renderTicket, ticketCanvasSize, TICKET_SCALE,
-	TICKET_LOGICAL_SIZE, FONT_UITTI, FONT_NUMBER, FONT_TRAINCODE
+	TICKET_LOGICAL_SIZE, FONT_UITTI, FONT_NUMBER, FONT_TRAINCODE, FONT_TICKETNO
 } from '@/common/ticket-render.js'
 import { decryptAsset } from '@/common/asset-crypto.js'
 import { getVectorBackgroundPack } from '@/common/ticket-bg-vector.js'
@@ -62,6 +62,92 @@ export function loadTicketBgSrc() {
 	return bgSrcPromise
 }
 
+/**
+ * 把底纹 data URI 写成临时文件（App 端专用）
+ *
+ * uni.createCanvasContext 的 drawImage 需要本地文件路径，
+ * 传 data URI 在部分基座上会画不出东西。
+ *
+ * @param {string} dataUri 形如 data:image/jpeg;base64,xxxx
+ * @returns {Promise<string>} 本地临时文件路径
+ */
+function saveBgToTemp(dataUri) {
+	// #ifndef H5
+	return new Promise((resolve, reject) => {
+		const uri = String(dataUri || '')
+		const comma = uri.indexOf(',')
+		if (comma < 0) {
+			reject(new Error('底纹数据无效'))
+			return
+		}
+		const isBase64 = uri.slice(0, comma).indexOf('base64') >= 0
+		// 已缓存过就直接复用
+		if (bgTempPath) {
+			resolve(bgTempPath)
+			return
+		}
+		const finish = (path) => {
+			bgTempPath = path
+			resolve(path)
+		}
+		const writeWith = (base64) => {
+			// #ifdef APP-PLUS
+			try {
+				const filename = '_doc/ticket_bg_' + Date.now() + '.jpg'
+				plus.io.resolveLocalFileSystemURL('_doc/', (entry) => {
+					entry.getFile(filename, { create: true }, (fe) => {
+						fe.createWriter((w) => {
+							w.onwrite = () => finish(fe.toLocalURL())
+							w.onerror = () => reject(new Error('底纹写入失败'))
+							w.write(base64)
+						}, () => reject(new Error('底纹写入失败')))
+					}, () => reject(new Error('底纹写入失败')))
+				}, () => reject(new Error('存储不可用')))
+				return
+			} catch (e) {}
+			// #endif
+			// 兜底：部分小程序环境支持这种写法
+			try {
+				const path = uni.env && uni.env.USER_DATA_PATH
+				if (path) {
+					const fp = path + '/ticket_bg_' + Date.now() + '.jpg'
+					uni.getFileSystemManager().writeFile({
+						filePath: fp,
+						data: base64,
+						encoding: 'base64',
+						success: () => finish(fp),
+						fail: () => reject(new Error('底纹写入失败'))
+					})
+					return
+				}
+			} catch (e) {}
+			reject(new Error('当前环境不支持底纹写入'))
+		}
+
+		// 统一转成 base64 文本
+		if (isBase64) {
+			writeWith(uri.slice(comma + 1))
+			return
+		}
+		// 非 base64 的 data URI：先解码成二进制再转 base64
+		try {
+			const raw = decodeURIComponent(uri.slice(comma + 1))
+			const bytes = []
+			for (let i = 0; i < raw.length; i++) bytes.push(raw.charCodeAt(i) & 0xff)
+			writeWith(bytesToBase64(bytes))
+		} catch (e) {
+			reject(new Error('底纹数据无效'))
+		}
+	})
+	// #endif
+	// #ifdef H5
+	return Promise.resolve(dataUri)
+	// #endif
+}
+
+/** 底纹临时文件路径缓存 */
+let bgTempPath = ''
+
 /** UTF-8 字符串 → base64 */
 function utf8ToBase64(str) {
 	// #ifdef H5
@@ -110,17 +196,27 @@ export function ensureTicketFonts() {
 	if (fontsPromise) return fontsPromise
 
 	fontsPromise = (async () => {
+		// 字体 URL 必须相对站点基址：
+		// H5 可能部署在子路径下（本项目线上是 /h5/），
+		// 写死 '/static/...' 会 404，字体注册静默失败后
+		// 票面全部回退系统字体，数字还会被补偿系数放大而显得突兀。
 		const files = [
-			{ family: FONT_UITTI, url: '/static/font/CRfont.ttf' },
-			{ family: FONT_NUMBER, url: '/static/font/RailNumber.ttf' },
-			{ family: FONT_TRAINCODE, url: '/static/font/traincode.ttf' }
+			{ family: FONT_UITTI, url: 'static/font/CRfont.ttf' },
+			{ family: FONT_NUMBER, url: 'static/font/RailNumber.ttf' },
+			{ family: FONT_TRAINCODE, url: 'static/font/traincode.ttf' },
+			{ family: FONT_TICKETNO, url: 'static/font/Arial.ttf' }
 		]
 
 		// #ifdef H5
 		if (typeof FontFace !== 'undefined' && document.fonts) {
 			await Promise.all(files.map(async (f) => {
 				try {
-					const face = new FontFace(f.family, `url("${f.url}")`)
+					// 按站点基址解析，兼容根路径与子路径部署
+					let url = f.url
+					try {
+						url = new URL(f.url, document.baseURI).href
+					} catch (e) {}
+					const face = new FontFace(f.family, `url("${url}")`)
 					await face.load()
 					document.fonts.add(face)
 				} catch (e) {}
@@ -205,16 +301,22 @@ export async function renderTicketImage(params) {
 	// #ifndef H5
 	// App：画布尺寸固定为逻辑尺寸（manifest 声明的 800×535），
 	// 倍率必须传 1，截取范围也只能用逻辑尺寸，否则会截到画布外导致卡死。
-	const src = await loadTicketBgSrc()
-	const ctx = uni.createCanvasContext('ticketCanvas', {})
+	//
+	// 注意：App 的 uni.createCanvasContext().drawImage 不能直接吃 data URI，
+	// 必须先落成临时文件、再按文件路径绘制。部分基座对 data URI 会静默画空，
+	// 表现为「底纹解码失败」或票面没有底纹。
+	const dataUri = await loadTicketBgSrc()
+	const src = await saveBgToTemp(dataUri)
+	const actx = uni.createCanvasContext('ticketCanvas', {})
 	try {
-		ctx.font = '12px ' + FONT_UITTI
-		ctx.font = '12px ' + FONT_NUMBER
-		ctx.font = '12px ' + FONT_TRAINCODE
+		actx.font = '12px ' + FONT_UITTI
+		actx.font = '12px ' + FONT_NUMBER
+		actx.font = '12px ' + FONT_TRAINCODE
+		actx.font = '12px ' + FONT_TICKETNO
 	} catch (e) {}
-	renderTicket(ctx, src, params, 1)
+	renderTicket(actx, src, params, 1)
 	await new Promise((resolve) => {
-		ctx.draw(true, resolve)
+		actx.draw(true, resolve)
 	})
 	const logical = TICKET_LOGICAL_SIZE
 	return await new Promise((resolve, reject) => {

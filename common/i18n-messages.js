@@ -114,6 +114,11 @@ export const LANG = {
 		'travelTicket.machineCodeDefault': '留空自动使用 {code}',
 		'travelTicket.failed': '出票失败，请重试',
 		'travelTicket.noForReimburse': '禁止用于报销',
+		'travelTicket.identityFormat': '证件号与所选类型不符',
+		'travelTicket.phIdCard': '18 位身份证号',
+		'travelTicket.phPassport': '护照号（字母+数字）',
+		'travelTicket.phPermit': '通行证号（C+8 位数字）',
+		'travelTicket.phOther': '证件号码',
 
 		// ===== 行程卡片 =====
 		'card.delete': '删除',
@@ -227,6 +232,8 @@ export const LANG = {
 		'station.noScreen': '暂无大屏数据',
 		'station.noTraffic': '暂无交通接驳数据',
 		'station.noEvaluate': '还没有评价，来做第一个评价的人吧',
+		'station.viewMap': '查看地图',
+		'station.mapTitle': '车站位置',
 
 		// ===== 车站评价 =====
 		'evaluate.writeTitle': '写下你的评价',
@@ -925,6 +932,11 @@ export const LANG = {
 		'travelTicket.machineCodeDefault': 'Leave empty to use {code}',
 		'travelTicket.failed': 'Failed to generate ticket, please retry',
 		'travelTicket.noForReimburse': 'NOT VALID FOR REIMBURSEMENT',
+		'travelTicket.identityFormat': 'Number does not match the selected ID type',
+		'travelTicket.phIdCard': '18-digit ID number',
+		'travelTicket.phPassport': 'Passport number (letters + digits)',
+		'travelTicket.phPermit': 'Permit number (C + 8 digits)',
+		'travelTicket.phOther': 'Document number',
 
 		// ===== Card =====
 		'card.delete': 'Delete',
@@ -1038,6 +1050,8 @@ export const LANG = {
 		'station.noScreen': 'No board data',
 		'station.noTraffic': 'No transit data',
 		'station.noEvaluate': 'No reviews yet. Be the first!',
+		'station.viewMap': 'View map',
+		'station.mapTitle': 'Station location',
 
 		// ===== Evaluate =====
 		'evaluate.writeTitle': 'Write a Review',

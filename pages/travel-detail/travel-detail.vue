@@ -176,7 +176,9 @@
 						end: endName || this.item.end,
 						date: `${r.year}-${pad2(r.travelMonth)}-${pad2(r.travelDay)}`,
 						carNum: String(Number(r.carriage) || '') || this.item.carNum,
-						seatNum: r.seatCode == null ? this.item.seatNum : String(r.seatCode),
+						// 无座票解析出的座位号为空，此时要清空而不是保留旧值；
+						// 只有解析结果压根没有该字段时才沿用原值
+						seatNum: r.seatNumber == null ? this.item.seatNum : r.seatNumber,
 						seatType: r.seatName || this.item.seatType,
 						price: r.fareYuan || this.item.price
 					}

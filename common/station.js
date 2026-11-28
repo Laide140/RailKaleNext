@@ -4,6 +4,7 @@
  */
 
 import { getStationCode, parseStationCode } from '@/service/api.js'
+import * as pinyinPro from '@/common/vendor/pinyin-pro.js'
 
 const CACHE_KEY = 'station_table_v1'
 const CACHE_TTL = 7 * 24 * 3600 * 1000   // 车站表一周更新一次足够
@@ -100,17 +101,61 @@ export async function getTelecode(name) {
 
 /**
  * 根据中文站名获取全拼（首字母大写）
+ *
+ * 两级来源：
+ *   1. 铁路车站表 —— 官方拼音，最准（如「珠海」→ Zhuhai）
+ *   2. 本地字表   —— 车站表里没有的架空站名/自定义站名，逐字转拼音
+ *
+ * 第 2 级是纯净 JS 实现，不联网、不依赖服务端，
+ * 因此离线与弱网下同样可用。
+ *
  * @param {string} name - 中文站名（如 "北京南"）
- * @returns {Promise<string|null>} 如 "Beijingnan"
+ * @returns {Promise<string|null>} 如 "Beijingnan"，无法转换时返回 null
  */
 export async function getPinyin(name) {
 	if (!name) return null
+	const key = String(name).trim()
+	if (!key) return null
+
+	// 1) 车站表里的官方拼音
 	try {
 		await loadStations()
+		const hit = nameToPinyin && nameToPinyin[key]
+		if (hit) return hit
+	} catch (e) {
+		// 车站表拉取失败不影响下面的本地转换
+	}
+
+	// 2) 本地字表兜底（架空站名 / 车站表异常）
+	return pinyinFromDict(key)
+}
+
+/**
+ * 逐字/逐词转拼音并拼成整串
+ *
+ * 站名是整体词，交给库处理多音字更准（如「六安」luan 而非 liuan）；
+ * 转不出来（含英文数字、生僻字）时返回 null，由调用方留空。
+ *
+ * @param {string} text
+ * @returns {string|null}
+ */
+export function pinyinFromDict(text) {
+	const src = String(text || '').trim()
+	if (!src) return null
+	// 纯字母/数字（如自定义的英文站名）不再转换
+	if (!/[\u4e00-\u9fa5]/.test(src)) return null
+	try {
+		const lib = pinyinPro && (pinyinPro.pinyin || (pinyinPro.default && pinyinPro.default.pinyin))
+		if (!lib) return null
+		const arr = lib(src, { toneType: 'none', type: 'array' })
+		if (!arr || !arr.length) return null
+		// 首字母大写，其余小写，直接连写：「珠海」→ Zhuhai
+		const joined = arr.join('')
+		if (!joined || /undefined|null/i.test(joined)) return null
+		return joined.charAt(0).toUpperCase() + joined.slice(1).toLowerCase()
 	} catch (e) {
 		return null
 	}
-	return (nameToPinyin && nameToPinyin[String(name).trim()]) || null
 }
 
 /**

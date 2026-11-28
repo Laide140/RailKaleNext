@@ -23,34 +23,43 @@
 <div class="tip" id="tip"></div>
 <script>
 /**
- * 车站 / 列车地图
+ * 车站地图（web-view 内嵌高德 JS API）
  *
- * 参数：
- *   key      高德 JS API key
- *   sec      高德 JS API 安全密钥
- *   lng/lat  中心点
- *   zoom     初始缩放级别，默认 16
- *   title    标注标题（站点名 / 车次）
- *   mode     'station' | 'train'
- *   points   train 模式下的轨迹点，JSON：[{lng,lat,t}]，t 为时间文案
+ * 页面加载时按 URL 参数建好地图与标注，之后不再重载。
+ * 外部通过 window.__setMarker({lng,lat,title}) 热更新标注位置，
+ * 地图实例、用户的拖动与缩放状态都保持不变。
+ *
+ * URL 参数：
+ *   key    高德 JS API key
+ *   sec    高德 JS API 安全密钥
+ *   lng/lat 初始中心
+ *   zoom   初始缩放，默认 16
+ *   title  标注标题
  */
 (function () {
-	var q = {}
-	location.search.replace(/^\?/, '').split('&').forEach(function (kv) {
-		if (!kv) return
-		var i = kv.indexOf('=')
-		var k = i >= 0 ? kv.slice(0, i) : kv
-		var v = i >= 0 ? kv.slice(i + 1) : ''
-		try { q[decodeURIComponent(k)] = decodeURIComponent(v) } catch (e) { q[k] = v }
-	})
+	function readQuery() {
+		var q = {}
+		location.search.replace(/^\?/, '').split('&').forEach(function (kv) {
+			if (!kv) return
+			var i = kv.indexOf('=')
+			var k = i >= 0 ? kv.slice(0, i) : kv
+			var v = i >= 0 ? kv.slice(i + 1) : ''
+			try { q[decodeURIComponent(k)] = decodeURIComponent(v) } catch (e) { q[k] = v }
+		})
+		return q
+	}
 
-	var lng = parseFloat(q.lng)
-	var lat = parseFloat(q.lat)
-	var zoom = parseInt(q.zoom, 10) || 16
-	var mode = q.mode || 'station'
-	var title = q.title || ''
+	var q = readQuery()
+	var state = {
+		lng: parseFloat(q.lng),
+		lat: parseFloat(q.lat),
+		zoom: parseInt(q.zoom, 10) || 16,
+		title: q.title || '',
+		map: null,
+		marker: null,
+		info: null
+	}
 
-	// 安全密钥必须在 load 之前设置
 	if (q.sec) window._AMapSecurityConfig = { securityJsCode: q.sec }
 
 	var s = document.createElement('script')
@@ -66,79 +75,55 @@
 		setTimeout(function () { el.className = 'tip' }, 3000)
 	}
 
+	function escapeHtml(x) {
+		return String(x == null ? '' : x)
+			.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+			.replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+	}
+
 	function init() {
 		if (!window.AMap) { tip('高德地图未就绪'); return }
-		if (isNaN(lng) || isNaN(lat)) { tip('缺少坐标'); return }
+		if (isNaN(state.lng) || isNaN(state.lat)) { tip('缺少坐标'); return }
 
-		var map = new AMap.Map('map', {
-			center: [lng, lat],
-			zoom: zoom,
-			// 禁掉页面滚动，避免与外层 App 的滚动冲突；双指/滚轮缩放保持开启
+		state.map = new AMap.Map('map', {
+			center: [state.lng, state.lat],
+			zoom: state.zoom,
 			scrollWheel: true,
 			doubleClickZoom: true,
 			dragEnable: true,
-			zoomEnable: true
+			zoomEnable: true,
+			resizeEnable: true
 		})
-		window.__map = map
 
-		if (mode === 'train') {
-			drawTrain(map)
-		} else {
-			drawStation(map)
-		}
-	}
-
-	/** 车站：单点标注 */
-	function drawStation(map) {
-		var marker = new AMap.Marker({
-			position: [lng, lat],
-			title: title,
-			map: map
+		state.marker = new AMap.Marker({
+			position: [state.lng, state.lat],
+			title: state.title,
+			map: state.map
 		})
-		var info = new AMap.InfoWindow({
-			content: '<div style="padding:4px 8px;font:13px/1.6 sans-serif">' + escapeHtml(title) + '</div>',
+		state.info = new AMap.InfoWindow({
+			content: '<div style="padding:4px 8px;font:13px/1.6 sans-serif">' + escapeHtml(state.title) + '</div>',
 			offset: new AMap.Pixel(0, -32)
 		})
-		marker.on('click', function () { info.open(map, marker.getPosition()) })
-		// 自动缩放到能看清站名的层级
-		map.setZoomAndCenter(16, [lng, lat])
-	}
-
-	/** 列车：轨迹折线 + 当前位置 */
-	function drawTrain(map) {
-		var pts = []
-		try { pts = JSON.parse(q.points || '[]') } catch (e) { pts = [] }
-
-		if (!pts.length) {
-			// 没有轨迹点时只放当前位置
-			new AMap.Marker({ position: [lng, lat], title: title, map: map })
-			return
-		}
-
-		var path = pts.map(function (p) { return [p.lng, p.lat] })
-		new AMap.Polyline({
-			path: path,
-			strokeColor: '#3B7DD8',
-			strokeWeight: 5,
-			strokeOpacity: .85,
-			lineJoin: 'round',
-			map: map
+		state.marker.on('click', function () {
+			state.info.setContent('<div style="padding:4px 8px;font:13px/1.6 sans-serif">' + escapeHtml(state.title) + '</div>')
+			state.info.open(state.map, state.marker.getPosition())
 		})
-
-		// 起点、终点、当前位置
-		var first = pts[0]
-		var last = pts[pts.length - 1]
-		new AMap.Marker({ position: [first.lng, first.lat], title: '起点', map: map, offset: new AMap.Pixel(-6, -6) })
-		new AMap.Marker({ position: [last.lng, last.lat], title: '当前位置', map: map })
-
-		// 缩放到整条轨迹
-		map.setFitView(null, false, [40, 40, 40, 40])
 	}
 
-	function escapeHtml(s) {
-		return String(s == null ? '' : s)
-			.replace(/&/g, '&amp;').replace(/</g, '&lt;')
-			.replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+	/**
+	 * 外部热更新标注
+	 *
+	 * 只移动标注，不重置地图视角，因此用户正在拖动/缩放时不会被弹回。
+	 * @param {{lng:number, lat:number, title?:string}} p
+	 */
+	window.__setMarker = function (p) {
+		if (!p || !state.map || !state.marker) return
+		var lng = Number(p.lng)
+		var lat = Number(p.lat)
+		if (isNaN(lng) || isNaN(lat)) return
+		if (p.title != null) state.title = String(p.title)
+		state.marker.setPosition([lng, lat])
+		state.marker.setTitle(state.title)
 	}
 })();
 </script>

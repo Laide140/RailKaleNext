@@ -41,7 +41,7 @@
 				<view class="checkbox row-cb" :class="{ on: isSelected(t.id) }" v-if="manageMode" @tap.stop="toggleSelect(t.id)">
 					<i class="fas fa-check" v-if="isSelected(t.id)"></i>
 				</view>
-				<view class="row-card">
+				<view class="row-card" :class="{ stacked: t.railTwin }">
 					<travel-card
 						:item="t"
 						@open="manageMode ? toggleSelect(t.id) : openTravel(t)"
@@ -51,6 +51,11 @@
 						@askRemove="askRemoveTravel"
 						@edit="editTravel"
 					/>
+					<!-- 与 RailLog 完全重复：把 RailLog 那张叠在本机卡片下方
+					     本机（rk）在上、RailLog（rl）在下，只读、不可选中 -->
+					<view class="twin-card" v-if="t.railTwin">
+						<travel-card :item="t.railTwin" class="twin-inner" />
+					</view>
 				</view>
 			</view>
 		</view>
@@ -612,11 +617,54 @@
 			 */
 			reloadTravels() {
 				this.localTravels = loadTravels()
-				const all = this.localTravels.concat(this.railTrips || [])
+				const rails = this.railTrips || []
+				// RailLog 行程若与某条本机行程完全重复，就挂到那条上、
+				// 不单独成行，界面上两张卡片叠放（本机在上、RailLog 在下）
+				const usedRail = {}
+				const locals = this.localTravels.map((t) => {
+					for (let i = 0; i < rails.length; i++) {
+						if (usedRail[i]) continue
+						if (this.sameTravel(t, rails[i])) {
+							usedRail[i] = true
+							return Object.assign({}, t, { railTwin: rails[i] })
+						}
+					}
+					return t
+				})
+				const rest = rails.filter((r, i) => !usedRail[i])
+				const all = locals.concat(rest)
 				all.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
 				this.travels = all
 				// 供车票/分享按 id 回查 RailLog 行程
-				setRailTravels(this.railTrips || [])
+				setRailTravels(rails)
+			},
+
+			/**
+			 * 判断两条行程是否完全重复
+			 *
+			 * 规则：RailLog 侧存在的字段，本机行程都要有，且值相同。
+			 * 空字段不参与比较（RailLog 常缺票价、座位号等）。
+			 * 日期、车次、起终站必须一致，否则视为不同行程。
+			 */
+			sameTravel(a, b) {
+				if (!a || !b) return false
+				const norm = (v) => String(v == null ? '' : v).trim()
+				// 关键字段必须完全相同
+				const key = ['date', 'train', 'start', 'end']
+				for (const k of key) {
+					const av = norm(a[k])
+					const bv = norm(b[k])
+					if (!av || !bv || av !== bv) return false
+				}
+				// 其余字段：RailLog 有值才比对
+				const others = ['departTime', 'seatType', 'carNum', 'seatNum', 'price']
+				for (const k of others) {
+					const bv = norm(b[k]).replace(/\s*(元|号)$/, '')
+					if (!bv) continue
+					const av = norm(a[k]).replace(/\s*(元|号)$/, '')
+					if (av !== bv) return false
+				}
+				return true
 			},
 
 			/**
@@ -800,7 +848,7 @@
 	.head-title { font-size: 22px; font-weight: 700; color: var(--label); }
 	.head-sub { display: block; margin-top: 4px; font-size: 13px; color: var(--secondary); }
 
-	.list { display: flex; flex-direction: column; gap: 12px; }
+	.list { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 12px; }
 
 	.empty {
 		display: flex; flex-direction: column; align-items: center; gap: 10px;
@@ -813,12 +861,16 @@
 	/* 右下角按钮组：导入在上，添加在下 */
 	/* ===== 管理模式 ===== */
 	.fab-manage {
-		position: fixed; left: 20px; bottom: 28px;
+		position: fixed; left: 20px; bottom: calc(28px + env(safe-area-inset-bottom));
 		width: 54px; height: 54px; border-radius: 50%;
 		background: var(--card);
 		display: flex; align-items: center; justify-content: center;
 		box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
-		z-index: 900;
+		/* 必须独立合成层：Android WebView 里普通 fixed 元素会被
+		   滚动中的卡片重绘盖住，表现为「按钮没置顶、一滚就被压到下面」 */
+		transform: translateZ(0);
+		will-change: transform;
+		z-index: 2000;
 		i { font-size: 20px; color: var(--text); }
 		&.active { background: var(--theme); i { color: #fff; } }
 	}
@@ -842,6 +894,23 @@
 	}
 	.row-cb { margin-right: 2px; }
 	.row-card { flex: 1; min-width: 0; }
+	/* ===== 与 RailLog 重复的行程：两张卡片叠放 ===== */
+	/* rk 卡片压在上面，rl 卡片从下方露出一整张，二者有一小段重叠，
+	   这样既能看出「是两条记录」，也能看清 rl 的内容 */
+	.row-card.stacked { position: relative; display: flex; flex-direction: column; }
+	.row-card.stacked > .card-swipe {
+		position: relative;
+		z-index: 1;
+		box-shadow: 0 4px 14px rgba(0, 0, 0, .10);
+	}
+	.twin-card {
+		position: relative;
+		z-index: 0;
+		margin-top: -16px;
+		transform: scale(0.965);
+		transform-origin: top center;
+		opacity: .96;
+	}
 	.manage-bar {
 		position: fixed; left: 0; right: 0; bottom: 0;
 		display: flex; align-items: center; justify-content: center; gap: 48px;

@@ -170,6 +170,12 @@
             }
         },
         {
+            "path": "pages/map-full/map-full",
+            "style": {
+                "navigationBarTitleText": "车站位置"
+            }
+        },
+        {
             "path": "pages/custom-editor/custom-editor",
             "style": {
                 "navigationBarTitleText": "自定义主页"

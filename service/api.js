@@ -819,7 +819,9 @@ export function getAllLocate() {
 			url: NEXT_BASE + '/allLocate',
 			responseType: 'text',
 			dataType: 'text',
-			timeout: 40000,
+			// 全量定位数据量很大（约 3.7MB），服务端常需 20–40 秒才返回，
+			// 超时必须留足余量，否则正常请求也会被判超时。
+			timeout: 90000,
 			success: (r) => {
 				try {
 					const res = typeof r.data === 'string' ? JSON.parse(r.data) : r.data

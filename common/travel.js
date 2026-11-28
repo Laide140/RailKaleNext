@@ -244,6 +244,8 @@ export function pickTicketMeta(parsed) {
 		classText: r.classText || '',
 		carriage: r.carriage || '',
 		seatCode: r.seatCode,
+		seatNumber: r.seatNumber || '',
+		seatNote: r.seatNote || '',
 
 		// 票种与标志
 		ticketType: r.ticketType,

@@ -89,7 +89,7 @@
 					departTime: this.departTime,
 					seatType: r.seatName || '',
 					carNum: String(Number(r.carriage)),
-					seatNum: r.seatCode == null ? '' : String(r.seatCode),
+					seatNum: r.seatNumber || '',
 					readonly: true
 				}
 			},
@@ -366,7 +366,7 @@
 					model: '',
 					seatType: r.seatName || '',
 					carNum: String(Number(r.carriage) || ''),
-					seatNum: r.seatCode == null ? '' : String(r.seatCode),
+					seatNum: r.seatNumber || '',
 					name: '',
 					price: r.fareYuan || '',
 					note: ''

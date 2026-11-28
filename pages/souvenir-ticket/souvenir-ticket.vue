@@ -831,7 +831,9 @@
 					if (typeof document === 'undefined' || !document.fonts) return
 					const loads = []
 					for (const family of Object.keys(FONT_FILES)) {
-						const url = FONT_FILES[family]
+						let url = FONT_FILES[family]
+						// 按站点基址解析，兼容子路径部署（线上为 /h5/）
+						try { url = new URL(url, document.baseURI).href } catch (e) {}
 						try {
 							const face = new FontFace(family, `url("${url}")`)
 							document.fonts.add(face)
@@ -857,10 +859,11 @@
 				this._fontsReady = (async () => {
 					const families = Object.keys(FONT_FILES)
 					await Promise.all(families.map((family) => new Promise((resolve) => {
-						const url = FONT_FILES[family]
-						// App 端 loadFontFace 对路径形式敏感：先试 /static/...，
-						// 失败再试相对路径与 file:// 绝对路径，任一成功即可。
-						const candidates = [url, url.replace(/^\//, ''), '_www' + url]
+						// FONT_FILES 里是相对路径（如 static/font/x.ttf），
+						// App 端要拼成 /static/... 与 _www 绝对路径依次尝试
+						const rel = String(FONT_FILES[family]).replace(/^\//, '')
+						const url = '/' + rel
+						const candidates = [url, rel, '_www' + url]
 						try {
 							candidates.push(plus.io.convertLocalFileSystemURL('_www' + url))
 						} catch (e) {}

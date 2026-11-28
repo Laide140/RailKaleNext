@@ -369,16 +369,16 @@
 					<!-- 地址（灰字） -->
 					<text class="intro-address">{{ stationAddress || '暂无地址信息' }}</text>
 
-					<!-- 实时地图：web-view 内嵌高德 JS API，可缩放拖动 -->
-					<amap-view
-						v-if="stationLng && stationLat"
-						:lng="stationLng"
-						:lat="stationLat"
-						:title="stationName"
-						mode="station"
-						:zoom="16"
-						height="200px"
-					/>
+					<!-- 地图入口：静态缩略图，点击进全屏可交互地图页
+					     不在列表里内嵌 web-view —— App 端 web-view 是原生组件，
+					     会脱离文档流固定于屏幕、滚动后标注丢失，且不可点击 -->
+					<view class="map-thumb" v-if="staticMapUrl" @tap="openFullMap" hover-class="thumb-hover">
+						<image class="thumb-img" :src="staticMapUrl" mode="aspectFill"></image>
+						<view class="thumb-mask">
+							<i class="fas fa-expand"></i>
+							<text>{{ $t('station.viewMap') }}</text>
+						</view>
+					</view>
 
 					<!-- 站线信息 -->
 					<view class="area-info" v-if="areaLoaded">
@@ -424,7 +424,7 @@
 
 	import {
 		getStationByTelecode, getStationTrains, getStationBigScreen,
-		getStationInfo, getStationArea, getTrainTimeTable,
+		getStationInfo, getStationArea, getTrainTimeTable, getAmapStaticMap,
 		getStationEvaluate, putStationEvaluate, getRailLogStationReviews, BUREAU_CODES
 	} from '@/service/api.js'
 	import { getTelecode } from '@/common/station.js'
@@ -681,6 +681,14 @@
 					? ' · ' + this.styleFilter[0]
 					: $t('station.selectedCount', { n: this.styleFilter.length })
 			},
+			/** App 端缩略图：静态地图（点击进全屏页看可交互地图） */
+			staticMapUrl() {
+				if (!this.stationLng || !this.stationLat) return ''
+				// 高德静态图 v3 标注格式：size:large|color:0xRRGGBB|label:A|lng,lat
+				const marker = `size:large|color:0xE8453C|label:A|${this.stationLng},${this.stationLat}`
+				return getAmapStaticMap('750*420', marker, null) +
+					`&location=${this.stationLng},${this.stationLat}&zoom=16&scale=2`
+			},
 			sortLabel() {
 				return this.sort === 'asc' ? $t('station.sortAsc') : $t('station.sortDesc')
 			}
@@ -697,6 +705,19 @@
 			}
 		},
 		methods: {
+			/** 打开全屏地图页（地图在独立页面承载，避免 web-view 与滚动冲突） */
+			openFullMap() {
+				if (!this.stationLng || !this.stationLat) return
+				const q = [
+					'name=' + encodeURIComponent(this.currentStationName || ''),
+					'lng=' + this.stationLng,
+					'lat=' + this.stationLat
+				]
+				if (this.stationAddress) q.push('address=' + encodeURIComponent(this.stationAddress))
+				if (this.areaLoaded) q.push('area=' + encodeURIComponent(this.areaPlatform + '台' + this.areaLine + '线'))
+				uni.navigateTo({ url: '/pages/map-full/map-full?' + q.join('&') })
+			},
+
 			/**
 			 * RailLog 行程 → 行程卡片结构
 			 *
@@ -1548,6 +1569,35 @@
 		margin-bottom: 10px;
 	}
 
+	/* App 端地图缩略图：点击进全屏页 */
+	.map-thumb {
+		position: relative;
+		width: 100%;
+		height: 180px;
+		border-radius: 10px;
+		overflow: hidden;
+		margin-bottom: 12px;
+		background: #F3F5F8;
+	}
+	.thumb-img {
+		width: 100%;
+		height: 100%;
+		display: block;
+	}
+	.thumb-mask {
+		position: absolute;
+		right: 10px;
+		bottom: 10px;
+		display: flex;
+		align-items: center;
+		gap: 5px;
+		padding: 5px 11px;
+		border-radius: 16px;
+		background: rgba(0, 0, 0, .55);
+		color: #fff;
+		font-size: 12px;
+		i { font-size: 11px; }
+	}
 	/* 站线信息 */
 	.area-info {
 		display: flex;

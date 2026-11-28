@@ -1,12 +1,30 @@
 <template>
+	<!-- #ifdef APP-PLUS -->
+	<!-- App 端没有 DOM，跑不了高德 JS API 与 canvas 自绘，
+	     所以直接内嵌 H5 版雷达页（同一份实现，缩放拖动都完整） -->
+	<web-view v-if="h5Url" :src="h5Url" @message="onWebMessage"></web-view>
+	<view class="page page-fallback" v-else>
+		<text class="fb-text">雷达加载中…</text>
+	</view>
+	<!-- #endif -->
+
+	<!-- #ifndef APP-PLUS -->
 	<view class="page" :style="themeStyle">
 
-		<!-- 加载动画：首次拉取全量定位时显示 -->
+		<!-- 加载动画：先下载路网，再拉取全量定位 -->
 		<view class="loading-overlay" v-if="initialLoading">
 			<view class="loading-box">
 				<view class="spinner"></view>
-				<text class="loading-text">{{ $t('train.locating') }}</text>
-				<text class="loading-sec">{{ $t('msg.waitedSeconds', { n: waitedSec }) }}</text>
+				<template v-if="railLoading">
+					<text class="loading-text">正在下载路网（{{ railDoneCount }}/{{ railTotalCount }}）</text>
+					<view class="progress-track">
+						<view class="progress-fill" :style="{ width: railProgressPercent + '%' }"></view>
+					</view>
+				</template>
+				<template v-else>
+					<text class="loading-text">{{ $t('train.locating') }}</text>
+					<text class="loading-sec">{{ $t('msg.waitedSeconds', { n: waitedSec }) }}</text>
+				</template>
 			</view>
 		</view>
 
@@ -46,6 +64,7 @@
 
 		<app-toast ref="toast" />
 	</view>
+	<!-- #endif -->
 </template>
 
 <script>
@@ -142,7 +161,11 @@
 			return {
 				map: null,
 				mapReady: false,
+				h5Url: '',
 				initialLoading: true,
+				railLoading: false,
+				railDoneCount: 0,
+				railTotalCount: 33,
 				waitedSec: 0,
 				totalCount: 0,
 				visibleCount: 0,
@@ -168,6 +191,12 @@
 			}
 		},
 		computed: {
+			// 路网下载进度百分比
+			railProgressPercent() {
+				if (!this.railTotalCount) return 0
+				const pct = Math.round((this.railDoneCount / this.railTotalCount) * 100)
+				return Math.max(0, Math.min(100, pct))
+			},
 			// 当前选中列车的实时数据（始终从 trains 里取，位置随刷新更新）
 			pickedTrain() {
 				if (!this.pickedNo) return null
@@ -178,16 +207,25 @@
 			}
 		},
 		onReady() {
-			// #ifdef H5
+			// #ifdef APP-PLUS
+			// App 走内嵌 H5 页，不初始化本地地图
+			this.h5Url = 'https://next.laide.net.cn/h5/#/pages/train-radar/train-radar'
+			return
+			// #endif
+			// #ifndef APP-PLUS
 			this.initMap()
 			// #endif
 		},
 		onUnload() { this.cleanup() },
 		onHide() { this.stopTimer() },
-		onShow() { if (this.mapReady) this.startTimer() },
+		onShow() { if (this.mapReady && !this.railLoading) this.startTimer() },
 		methods: {
 			// ===== 地图初始化 =====
 			initMap() {
+				// #ifndef H5
+				// 非 H5 端没有 DOM，高德 JS API 不可用
+				return
+				// #endif
 				const loadAmap = () => new Promise((resolve, reject) => {
 					if (typeof window !== 'undefined' && window.AMap) { resolve(); return }
 					try {
@@ -241,12 +279,31 @@
 							})
 						}
 						this.mapReady = true
-						// startTimer 内部会立刻发起第一次请求，无需再单独调用
-						this.startTimer()
+						this.startRadarFlow()
 					})
 				}).catch(() => {
 					this.initialLoading = false
 				})
+			},
+
+			/** 内嵌 H5 页发来的消息（目前只做透传，便于以后联动） */
+			onWebMessage(e) {
+				this.$emit('message', e)
+			},
+
+			/**
+			 * 启动主流程：先下载并解析路网（带进度条），完成后再发起列车定位请求并计时
+			 */
+			async startRadarFlow() {
+				// 路网与列车定位并行：
+				// 定位数据本身要 20–40 秒，没必要等路网画完才开始拉，
+				// 谁先回来谁先上屏，整体等待时间减半。
+				const railTask = this.loadRails().then(() => {
+					if (!this.map) return
+					this.drawRails()
+				}).catch(() => {})
+				this.startTimer()
+				await railTask
 			},
 
 			/**
@@ -270,7 +327,6 @@
 				this.canvasEl = cv
 				this.ctx = cv.getContext('2d')
 				this.sizeCanvas()
-				this.loadRails()
 				if (typeof window !== 'undefined' && window.addEventListener) {
 					this.onResize = () => { this.sizeCanvas(); this.redraw() }
 					window.addEventListener('resize', this.onResize)
@@ -298,11 +354,7 @@
 			},
 
 			/**
-			 * 加载全国铁路线路（各省 GeoJSON，WGS-84 → GCJ-02）
-			 *
-			 * 与列车数据并行、静默加载：不占用 loading 遮罩。
-			 * 逐省解析且每省之间 await 让出主线程，
-			 * 避免几百万点的同步转换把 UI 卡住（会让列车数据也迟迟回不来）。
+			 * 双路并发加载全国铁路线路（各省 GeoJSON，WGS-84 → GCJ-02）
 			 */
 			async loadRails() {
 				const files = ['110000','120000','130000','140000','150000','210000','220000','230000',
@@ -310,23 +362,43 @@
 					'410000','420000','430000','440000','450000','460000','500000',
 					'510000','520000','530000','540000','610000','620000','630000',
 					'640000','650000','810000','820000']
+				this.railTotalCount = files.length
+				this.railDoneCount = 0
+				this.railLoading = true
+
 				const base = 'https://next.laide.net.cn/api/getTrainTimeTable/railway/'
 				const lines = []
-				// 逐省：下载 → 解析 → 让出主线程，一步一省
-				for (const f of files) {
-					let feats = null
-					try {
-						const r = await fetch(base + f + '.geojson')
-						if (r.ok) {
-							const gj = await r.json()
-							feats = (gj && gj.features) || null
+				let cursor = 0
+				// 33 个省文件，2 路并发要等一分多钟；提到 6 路能压到十几秒
+				const CONCURRENCY = 6
+
+				const worker = async () => {
+					while (cursor < files.length) {
+						if (!this.map) return
+						const f = files[cursor++]
+						let feats = null
+						try {
+							const r = await fetch(base + f + '.geojson')
+							if (r.ok) {
+								const gj = await r.json()
+								feats = (gj && gj.features) || null
+							}
+						} catch (e) {}
+
+						if (feats && this.map) {
+							await this.parseRailFeatures(feats, lines)
 						}
-					} catch (e) {}
-					if (feats) await this.parseRailFeatures(feats, lines)
-					// 让出主线程，保证 UI（含 loading 秒数）能刷新
+						this.railDoneCount++
+						await new Promise(r => setTimeout(r, 0))
+					}
 				}
-				this.rails = lines
-				this.drawRails()
+
+				try {
+					await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()))
+					this.rails = lines
+				} finally {
+					this.railLoading = false
+				}
 			},
 
 			/** 解析一省铁路要素（内部分批让出主线程），把折线追加到 lines */
@@ -342,8 +414,13 @@
 					if (p.fclass !== 'rail') continue
 					for (const pts of ft.geometry.coordinates) {
 						if (!pts || pts.length < 2) continue
+						// 抽稀：全国路网原始顶点上百万，逐个做 WGS→GCJ 转换
+						// 是首屏卡住的主因。雷达最多看省级尺度，隔点取样
+						// 肉眼几乎无差别，解析量却能降一个数量级。
+						const step = pts.length > 400 ? Math.ceil(pts.length / 400) : 1
 						const flat = []
-						for (const pt of pts) {
+						for (let i = 0; i < pts.length; i += step) {
+							const pt = pts[i]
 							const lng = pt[0]
 							const lat = pt[1]
 							// 只处理中国范围内的点，境外点不做偏移
@@ -353,6 +430,12 @@
 							} else {
 								flat.push(lng, lat)
 							}
+						}
+						// 抽稀后别把终点丢了，否则线路末端会缺一截
+						const lastPt = pts[pts.length - 1]
+						if (step > 1 && lastPt) {
+							const g = wgs2gcj(lastPt[0], lastPt[1])
+							flat.push(g[0], g[1])
 						}
 						if (flat.length < 4) continue
 						lines.push({ name: normalizeRailName(p.name), rawName: p.name || '', flat })
@@ -438,6 +521,7 @@
 			},
 			cleanup() {
 				this.stopTimer()
+				this.stopWaited()
 				if (this.redrawTimer) { clearTimeout(this.redrawTimer); this.redrawTimer = null }
 				if (this.onResize && typeof window !== 'undefined' && window.removeEventListener) {
 					window.removeEventListener('resize', this.onResize)
@@ -640,16 +724,6 @@
 			/**
 			 * 从点中的那条线段出发，沿端点连通性做 BFS，累加联通部分的长度。
 			 *
-			 * 不能按名字全图累加：复线（上下行）同名，全图会把两条轨都算进去，里程翻倍。
-			 * 从点击处出发只走当前这一条轨，天然避开另一条。
-			 *
-			 * 连通阈值见 RAIL_REACH_M（2m）：
-			 * 同轨相邻分段端点几乎重合（实测 < 0.3m），而复线平行间距实测 4.83m，
-			 * 因此只能走当前这一条轨，不会把上下行并成一条。
-			 */
-			/**
-			 * 从点中的那条线段出发，沿端点连通性做 BFS，累加联通部分的长度。
-			 *
 			 * 规则：只走「名字相同」的线段。未命名段的名字为空串，
 			 * 因此点中未命名段时，就求空名这一类里与它连通的总长，与命名线路互不干扰。
 			 *
@@ -800,6 +874,9 @@
 </script>
 
 <style lang="scss">
+	/* App 端 web-view 兜底占位 */
+	.page-fallback { display:flex; align-items:center; justify-content:center; min-height:100vh; background:var(--bg); }
+	.fb-text { font-size:13px; color:var(--secondary); }
 	.page {
 		position: relative;
 		width: 100%;
@@ -821,7 +898,21 @@
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 16px;
+		gap: 14px;
+		width: 240px;
+	}
+	.progress-track {
+		width: 100%;
+		height: 6px;
+		border-radius: 999px;
+		background: rgba(0, 122, 255, 0.14);
+		overflow: hidden;
+	}
+	.progress-fill {
+		height: 100%;
+		border-radius: 999px;
+		background: var(--theme, #007AFF);
+		transition: width 0.2s ease;
 	}
 	.spinner {
 		width: 34px;

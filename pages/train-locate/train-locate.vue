@@ -65,16 +65,23 @@
 					<text>经度: {{ lngFormatted }}</text>
 					<text>纬度: {{ latFormatted }}</text>
 				</view>
-				<!-- 实时地图：支持双指缩放与拖动 -->
-				<amap-view
-					v-if="mapLng && mapLat"
-					:lng="mapLng"
-					:lat="mapLat"
-					:title="train"
-					mode="train"
-					:zoom="13"
-					height="240px"
-				/>
+				<!-- H5：内嵌高德 JS API（有 DOM，可缩放拖动） -->
+				<!-- #ifdef H5 -->
+				<view class="map-wrap" v-if="mapLng && mapLat">
+					<view id="locateMap" class="map-container"></view>
+				</view>
+				<!-- #endif -->
+				<!-- App：没有 DOM，跑不了高德 JS API。
+				     用静态地图图（标注由高德渲染）跟随轮询刷新，点击进全屏页 -->
+				<!-- #ifndef H5 -->
+				<view class="map-wrap" v-if="staticMapUrl">
+					<image class="map-static" :src="staticMapUrl" mode="aspectFill" @tap="openFullMap"></image>
+					<view class="map-static-mask" @tap="openFullMap">
+						<i class="fas fa-expand"></i>
+						<text>{{ $t('station.viewMap') }}</text>
+					</view>
+				</view>
+				<!-- #endif -->
 			</view>
 
 			<view class="loading-mini" v-if="polling && !loading">
@@ -102,6 +109,8 @@
 
 	import { getTrainLocate, getTrainSetOfTrain, todayStr } from '@/service/api.js'
 	import { askRelayTrain } from '@/common/train-relay.js'
+	import { getKey } from '@/common/keys.js'
+	import { getAmapStaticMap } from '@/service/api.js'
 
 	export default {
 		data() {
@@ -113,10 +122,32 @@
 				error: '',
 				polling: false,
 				_pollTimer: null,
-				emu: ''
+				emu: '',
+				// 地图：底图高德 + 自绘 canvas 标注层
+				map: null,
+				canvasEl: null,
+				ctx: null,
+				mapReady: false,
+				_autoCentered: false,
+				mapTick: 0,
+				_lastMapLng: null,
+				_lastMapLat: null
 			}
 		},
 		computed: {
+			/**
+			 * App 端静态地图 URL（带列车标注）
+			 *
+			 * URL 里带上位置与时间戳，位置一变图片就会重新请求，
+			 * 从而实现「跟随轮询刷新」的效果。
+			 */
+			staticMapUrl() {
+				if (!this.mapLng || !this.mapLat) return ''
+				const marker = 'size:large|color:0xE8453C|label:A|' + this.mapLng + ',' + this.mapLat
+				return getAmapStaticMap('750*420', marker, null) +
+					'&location=' + this.mapLng + ',' + this.mapLat +
+					'&zoom=12&scale=2&_t=' + this.mapTick
+			},
 			// 日期显示：今年省略年份
 			shortDate() {
 				const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(this.date || '')
@@ -171,8 +202,175 @@
 		},
 		onUnload() {
 			this.stopPolling()
+			this.destroyMap()
 		},
 		methods: {
+			/** 打开全屏地图页（App 端 web-view 需要独立页面承载） */
+			openFullMap() {
+				if (!this.mapLng || !this.mapLat) return
+				const q = [
+					'name=' + encodeURIComponent(this.train || ''),
+					'lng=' + this.mapLng,
+					'lat=' + this.mapLat,
+					'zoom=12'
+				]
+				if (this.data && this.data.station) {
+					q.push('area=' + encodeURIComponent(this.data.station))
+				}
+				uni.navigateTo({ url: '/pages/map-full/map-full?' + q.join('&') })
+			},
+
+			// ===== 地图：底图用高德，列车标注自绘 =====
+			/** 加载高德脚本（只加载一次） */
+			loadAmap() {
+				return new Promise((resolve, reject) => {
+					if (typeof window !== 'undefined' && window.AMap) return resolve()
+					try {
+						window._AMapSecurityConfig = { securityJsCode: getKey('amap_sec') }
+					} catch (e) {}
+					const s = document.createElement('script')
+					s.src = 'https://webapi.amap.com/maps?v=2.0&key=' + encodeURIComponent(getKey('amap_js'))
+					s.async = true
+					s.onload = resolve
+					s.onerror = () => reject(new Error('地图加载失败'))
+					document.head.appendChild(s)
+				})
+			},
+
+			/** 初始化地图（容器出现后调用一次） */
+			async initMap() {
+				// #ifndef H5
+				// App 无 DOM，高德 JS API 无法运行，地图走静态图方案
+				return
+				// #endif
+				if (this.map || this.mapReady) return
+				const el = document.getElementById('locateMap')
+				if (!el) return
+				try {
+					await this.loadAmap()
+				} catch (e) {
+					return
+				}
+				this.$nextTick(() => {
+					const box = document.getElementById('locateMap')
+					if (!box || !window.AMap) return
+					this.map = new window.AMap.Map('locateMap', {
+						zoom: 13,
+						center: [this.mapLng || 116.39, this.mapLat || 39.91],
+						mapStyle: 'amap://styles/fresh',
+						resizeEnable: true,
+						dragEnable: true,
+						scrollWheel: true,
+						touchZoom: true,
+						doubleClickZoom: true,
+						zoomEnable: true
+					})
+					this.setupCanvas()
+					// 拖动/缩放时隐藏标注层，结束后重绘，避免错位
+					const hide = () => { if (this.canvasEl) this.canvasEl.style.visibility = 'hidden' }
+					const show = () => {
+						if (this.canvasEl) this.canvasEl.style.visibility = 'visible'
+						this.drawMarker()
+					}
+					this.map.on('movestart', hide)
+					this.map.on('zoomstart', hide)
+					this.map.on('moveend', show)
+					this.map.on('zoomend', show)
+					this.map.on('complete', () => { this.sizeCanvas(); this.drawMarker() })
+					this.mapReady = true
+					this.sizeCanvas()
+					this.drawMarker()
+				})
+			},
+
+			/** 在容器里挂一层原生 canvas 作标注层 */
+			setupCanvas() {
+				const el = document.getElementById('locateMap')
+				if (!el || this.canvasEl) return
+				const cv = document.createElement('canvas')
+				cv.style.cssText = 'position:absolute;top:0;left:0;pointer-events:none;z-index:10'
+				el.appendChild(cv)
+				this.canvasEl = cv
+				this.ctx = cv.getContext('2d')
+				if (typeof window !== 'undefined' && window.addEventListener) {
+					this.onResize = () => { this.sizeCanvas(); this.drawMarker() }
+					window.addEventListener('resize', this.onResize)
+				}
+			},
+
+			/** canvas 尺寸跟随容器与 DPR */
+			sizeCanvas() {
+				const el = document.getElementById('locateMap')
+				const cv = this.canvasEl
+				if (!el || !cv || !this.ctx) return
+				const r = el.getBoundingClientRect()
+				if (!r.width || !r.height) return
+				const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1
+				this._rect = { width: r.width, height: r.height }
+				cv.width = Math.round(r.width * dpr)
+				cv.height = Math.round(r.height * dpr)
+				cv.style.width = r.width + 'px'
+				cv.style.height = r.height + 'px'
+				this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+			},
+
+			/** 把经纬度画成屏幕坐标 */
+			toScreen(lng, lat) {
+				if (!this.map) return null
+				try {
+					const px = this.map.lngLatToContainer([lng, lat])
+					return { x: px.getX(), y: px.getY() }
+				} catch (e) {
+					return null
+				}
+			},
+
+			/** 画列车标记 */
+			drawMarker() {
+				const ctx = this.ctx
+				if (!ctx || !this._rect) return
+				ctx.clearRect(0, 0, this._rect.width, this._rect.height)
+				if (!this.mapLng || !this.mapLat) return
+				const p = this.toScreen(this.mapLng, this.mapLat)
+				if (!p) return
+				// 外圈光晕
+				ctx.beginPath()
+				ctx.arc(p.x, p.y, 14, 0, Math.PI * 2)
+				ctx.fillStyle = 'rgba(59,125,216,0.18)'
+				ctx.fill()
+				// 实心点
+				ctx.beginPath()
+				ctx.arc(p.x, p.y, 7, 0, Math.PI * 2)
+				ctx.fillStyle = '#3B7DD8'
+				ctx.fill()
+				ctx.lineWidth = 2.5
+				ctx.strokeStyle = '#fff'
+				ctx.stroke()
+			},
+
+			/** 位置变化时：首次自动居中，之后只重绘 */
+			updateMapPosition() {
+				if (!this.map || !this.mapLng || !this.mapLat) return
+				if (!this._autoCentered) {
+					this._autoCentered = true
+					this.map.setZoomAndCenter(13, [this.mapLng, this.mapLat], false, 300)
+				}
+				this.drawMarker()
+			},
+
+			destroyMap() {
+				try {
+					if (this.onResize && typeof window !== 'undefined') {
+						window.removeEventListener('resize', this.onResize)
+					}
+				} catch (e) {}
+				try { if (this.map) this.map.destroy() } catch (e) {}
+				this.map = null
+				this.canvasEl = null
+				this.ctx = null
+				this.mapReady = false
+			},
+
 			async pickDate() {
 				const v = await this.datePick({ value: this.date, title: $t('train.departDate') })
 				if (!v || v === this.date) return
@@ -210,6 +408,20 @@
 						this.data = res.data
 						this.error = ''
 						this.startPolling()
+						// 数据到达后再初始化地图（容器此时才渲染）
+						// App 端静态图靠 tick 刷新；位置没变就别重拉图，
+						// 否则轮询每 2 秒都会打一次静态图接口
+						if (Math.abs(this.mapLng - this._lastMapLng) > 1e-5 ||
+							Math.abs(this.mapLat - this._lastMapLat) > 1e-5) {
+							this._lastMapLng = this.mapLng
+							this._lastMapLat = this.mapLat
+							this.mapTick++
+						}
+						this.$nextTick(() => {
+							// initMap 在非 H5 端直接 resolve（无 DOM），
+							// 用 Promise.resolve 包一层避免 undefined.then
+							Promise.resolve(this.initMap()).then(() => this.updateMapPosition())
+						})
 					} else if (res.code === 0 && !res.data) {
 						this.stopPolling()
 						this.error = $t('msg.trainEnded')
@@ -299,6 +511,19 @@
 	.coord-card { background: rgba(255,255,255,0.8); backdrop-filter: blur(20px); border-radius: 14px; padding: 24rpx 30rpx; margin-bottom: 20rpx; box-shadow: 0 2rpx 8rpx rgba(0,0,0,0.06); }
 	.coord-title { font-size: 26rpx; color: #333; font-weight: bold; display: block; margin-bottom: 12rpx; }
 	.coord-row { display: flex; justify-content: space-between; font-size: 24rpx; color: #666; margin-bottom: 16rpx; }
+	/* 实时地图容器：底图 + 自绘标注层 */
+	.map-wrap { margin-top: 8rpx; }
+	.map-container { position: relative; width: 100%; height: 240px; border-radius: 12rpx; overflow: hidden; background: #eef1f5; }
+	/* App 端静态地图 + 查看入口 */
+	.map-wrap { position: relative; }
+	.map-static { width: 100%; height: 240px; border-radius: 12rpx; display: block; background: #eef1f5; }
+	.map-static-mask {
+		position: absolute; right: 10px; bottom: 10px;
+		display: flex; align-items: center; gap: 5px;
+		padding: 4px 10px; border-radius: 14px;
+		background: rgba(0, 0, 0, .55); color: #fff; font-size: 12px;
+		i { font-size: 11px; }
+	}
 
 	.loading-mini { display: flex; align-items: center; justify-content: center; gap: 10rpx; padding: 16rpx 0; color: #999; font-size: 24rpx; }
 	.mini-spinner { width: 24rpx; height: 24rpx; border: 3rpx solid #e0e0e0; border-top-color: #007aff; border-radius: 50%; animation: spin 1s linear infinite; }

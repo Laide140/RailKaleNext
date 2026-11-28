@@ -143,6 +143,55 @@ function ticketMarksOf(code) {
 	}
 }
 
+/** 卧铺类席别：座位码末位表示铺位，不做座席换算 */
+const SLEEPER_CLASSES = ['3', '4', '5', '6', 'F', 'G', 'H', 'I', 'J', 'C', 'L']
+
+/**
+ * 座位号换算
+ *
+ * 票码里保存的座位码，低三位才是座位序号（高位是车厢相关编码），
+ * 取模 1000 后按每排 6 个座位（A–F）换算成「行号 + 字母」：
+ *   4047 → 47  → 第 8 排 F 列  → "08F"
+ *   101  → 101 → 第 17 排 F 列 → "17F"
+ *   102  → 102 → 第 18 排 A 列 → "18A"
+ *
+ * 无座票不参与换算，直接返回空座位号。
+ *
+ * @param {number} seatCode 解密出的座位码
+ * @param {string} classCode 席别码（W 为无座）
+ * @returns {{seatNumber: string, seatNote: string}} 座位号与附注（如「无座」「下铺」）
+ */
+function seatNumberOf(seatCode, classCode) {
+	const cc = String(classCode || '').toUpperCase()
+	// 无座票没有座位号
+	if (cc === 'W') return { seatNumber: '', seatNote: '无座' }
+	const n = Number(seatCode)
+	if (!Number.isFinite(n) || n < 0) return { seatNumber: '', seatNote: '' }
+
+	// 卧铺：末位是铺位（1 下 / 2 中 / 3 上），其余是铺号
+	if (SLEEPER_CLASSES.indexOf(cc) >= 0) {
+		const raw = String(n)
+		const last = raw.slice(-1)
+		const berth = { '1': '下铺', '2': '中铺', '3': '上铺' }[last] || ''
+		return {
+			seatNumber: '0' + raw.slice(0, -1),
+			seatNote: berth
+		}
+	}
+
+	// 座席：座位码的低三位是座位序号，高位是车厢相关的编码，需先模 1000 去掉
+	//   4047 → 47  → 47/6 = 7（第 8 排），47%6 = 5（F 列）→  "08F"
+	//   101  → 101 → 第 17 排 F 列 → "17F"
+	//   102  → 102 → 第 18 排 A 列 → "18A"
+	const idx = n % 1000
+	const row = Math.floor(idx / 6) + 1
+	const col = String.fromCharCode(65 + (idx % 6))
+	return {
+		seatNumber: String(row).padStart(2, '0') + col,
+		seatNote: ''
+	}
+}
+
 /** 席别码 → 中文名（无对应项返回空串） */
 function seatNameOf(code) {
 	const c = String(code || '').toUpperCase()
@@ -393,6 +442,9 @@ export function parseTicketCode(raw, opts) {
 	F = Math.floor(F / 26)
 	const regionOtherCode = F
 
+	// 座位号：席别码确定后再算（无座票不换算）
+	const seatInfo = seatNumberOf(seatCode, classCodeOf(classCode))
+
 	// 年份：需当前年才能确定落在哪个 7 年周期
 	const currentYear = opt.year || new Date().getFullYear()
 	const year = resolveYear(yearRemainder, currentYear)
@@ -441,6 +493,8 @@ export function parseTicketCode(raw, opts) {
 		flag,
 		transferFlag,
 		seatCode,
+		seatNumber: seatInfo.seatNumber,
+		seatNote: seatInfo.seatNote,
 
 		// 票价（原始值；最小刻度 0.5 元）
 		fare,

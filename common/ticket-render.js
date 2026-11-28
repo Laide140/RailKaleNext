@@ -30,20 +30,27 @@ const BG_INSET = 20
 const BG_W = W - BG_INSET * 2
 const BG_H = H - BG_INSET * 2
 
-// 票面字体：
-//  - 国铁宋：除票号外的全部文字（站名、车次、日期、票价、席别等）
-//  - 号码机：票号（对应 static/font/RailNumber.ttf）
+// 票面字体（只有两处专用字体）：
+//  - 票号：数字用号码机（RailNumber.ttf），字母前缀回退宋体
+//  - 站名汉字：国铁宋（CRfont.ttf）
+//  其余一切——车次、日期、时间、车厢、座位号、票价、证件号、
+//  席别、姓名、说明、底部机器码——全部用系统宋体。
 // 字体文件由页面在绘制前通过 @font-face 注册并 await 加载完成，
 // 否则 canvas 会用回退字体绘制，导致票面字体不对。
 export const FONT_UITTI = 'RailUITTI'
 export const FONT_NUMBER = 'RailKaleNumber'
 export const FONT_TRAINCODE = 'RailTraincode'
+/** 上票号字体（Arial）；系统已有时优先用系统，App 端靠这个文件 */
+export const FONT_TICKETNO = 'RailTicketNo'
 
 // 字体文件路径（供页面 @font-face 使用）
+// 注意用相对路径：H5 可能部署在子路径（线上为 /h5/），
+// 以 '/' 开头会指向域名根目录而 404
 export const FONT_FILES = {
-	[FONT_UITTI]: '/static/font/CRfont.ttf',
-	[FONT_NUMBER]: '/static/font/RailNumber.ttf',
-	[FONT_TRAINCODE]: '/static/font/traincode.ttf'
+	[FONT_UITTI]: 'static/font/CRfont.ttf',
+	[FONT_NUMBER]: 'static/font/RailNumber.ttf',
+	[FONT_TRAINCODE]: 'static/font/traincode.ttf',
+	[FONT_TICKETNO]: 'static/font/Arial.ttf'
 }
 
 /**
@@ -61,10 +68,51 @@ const SYSTEM_SONG = [
 	'serif'
 ].map((f) => (f.indexOf(' ') >= 0 ? `"${f}"` : f)).join(', ')
 
+/**
+ * 系统黑体：姓名用
+ *
+ * 各平台按可用性依次取，都没有时退回通用 sans-serif。
+ */
+const SYSTEM_SANS = [
+	'PingFang SC',       // iOS / macOS
+	'Heiti SC',
+	'Hiragino Sans GB',
+	'Microsoft YaHei',   // Windows
+	'黑体',
+	'Noto Sans CJK SC',
+	'sans-serif'
+].map((f) => (f.indexOf(' ') >= 0 ? `"${f}"` : f)).join(', ')
+
 /** 站名字体（国铁宋） */
 const STATION_FONT = FONT_UITTI
 /** 其余文字字体（系统宋体） */
 const SERIF = SYSTEM_SONG
+/** 姓名用系统黑体 */
+const SANS = SYSTEM_SANS
+
+/**
+ * 上票号字体：Arial
+ *
+ * 取不到 Arial 时按 Helvetica / 无衬线顺序回退，避免落到宋体上。
+ */
+const TICKET_NO_FONT = [
+	FONT_TICKETNO,      // 随包的 Arial，各端完全一致
+	'Arial',
+	'Helvetica Neue',
+	'Helvetica',
+	'sans-serif'
+].map((f) => (f.indexOf(' ') >= 0 || f === FONT_TICKETNO ? `"${f}"` : f)).join(', ')
+
+/**
+ * 下票号（底部机器码）字体：宋体拉长版
+ *
+ * 真票底部机器码是窄高字形，宋体本身偏方正，
+ * 用 canvas 纵向拉伸模拟，横向用 scaleX 压窄。
+ */
+const BOTTOM_NO_FONT = SERIF
+// 只做纵向拉伸：横向压缩会让整串变窄、看起来像「变小的字」，
+// 而真票的机器码是同样的字宽、只是更高更瘦长
+const BOTTOM_NO_STRETCH_Y = 1.10
 
 
 /**
@@ -108,33 +156,121 @@ function fillTextWithWidth(ctx, text, x, y, width) {
  */
 const NUMBER_FONT_SUPPORTED = /[0-9]/
 
+/** 票面上需要加粗的单位汉字（真票这些字是黑体加粗） */
+const BOLD_UNITS = ['年', '月', '日', '元', '车', '号']
+
+/**
+ * 合成加粗
+ *
+ * 系统宋体在多数平台没有粗体字形，`bold 24px 宋体` 会被浏览器
+ * 解析成普通字重（实测字宽完全相同，等于没加粗）。
+ * 这里用「填充 + 同色描边」的方式人为增粗笔画。
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {string} text
+ * @param {number} x
+ * @param {number} y
+ * @param {number} [strength] 描边宽度，默认 0.9
+ */
+function fillTextBold(ctx, text, x, y, strength) {
+	const t = String(text == null ? '' : text)
+	if (!t) return
+	const prevStroke = ctx.strokeStyle
+	const prevWidth = ctx.lineWidth
+	const prevJoin = ctx.lineJoin
+	// 先填充再用同色细描边。描边以轮廓为基准向外各扩半个线宽，
+	// 所以线宽要小（0.6 左右），否则笔画糊成一团、字反而显得偏移
+	const w = strength || 0.6
+	ctx.fillText(t, x, y)
+	try {
+		ctx.strokeStyle = ctx.fillStyle
+		ctx.lineWidth = w
+		ctx.lineJoin = 'round'
+		ctx.miterLimit = 2
+		ctx.strokeText(t, x, y)
+	} catch (e) {}
+	ctx.strokeStyle = prevStroke
+	ctx.lineWidth = prevWidth
+	ctx.lineJoin = prevJoin
+	ctx.miterLimit = 10
+}
+
 /** 判断字符是否应由号码机字体绘制 */
 function useNumberFont(ch) {
 	return NUMBER_FONT_SUPPORTED.test(ch)
 }
 
 /**
- * 混排绘制：数字用号码机字体，其余（字母/符号/汉字）回退系统宋体
+ * 号码机字体的字号补偿系数
+ *
+ * RailNumber.ttf 的字面比常规字体小一圈：同为 40px 时，
+ * 它的数字墨高只有 20px，而系统宋体是 27px（实测于 Songti SC），
+ * 即对齐墨高需要约 1.35 倍。
+ *
+ * 但完全对齐墨高反而显得数字过重（预览对比 ×1.0/1.1/1.15/1.2/1.35 后确定）。
+ * 取 1.2：数字比同行汉字略高一线，最接近真票的观感，
+ * 又不会把「年/月/日」压得过小。
+ */
+const NUMBER_FONT_SCALE = 1.2
+
+/**
+ * 逐字混排绘制
+ *
+ * 票面的字体分工：
+ *   号码机 —— 票号、日期时间、车厢号、座位号、票价、证件号里的数字
+ *   宋体   —— 其余全部（车次、汉字、符号、说明、底部机器码等）
+ *
+ * 数字会自动按 NUMBER_FONT_SCALE 放大字号以补偿号码机字面偏小，
+ * 汉字仍走 fallbackSize（字面更满，用更小字号与数字视觉齐平）。
  *
  * @param {CanvasRenderingContext2D} ctx
  * @param {string} text
  * @param {number} x 起始 x
  * @param {number} y 基线
- * @param {number} size 字号（两个字体保持一致字号）
+ * @param {number} size 数字的「宋体基准字号」（内部会再乘补偿系数）
  * @param {number} spacing 字间距
- * @param {number} [fallbackSize] 回退字体（国铁宋）的字号，默认与 size 相同
+ * @param {number} [fallbackSize] 汉字/符号字号，默认与 size 相同
+ * @param {boolean} [numberFont] 是否启用号码机字体；false 则整段走宋体
+ * @param {string}  [forceFamily] 整段强制字体族（票号用）
+ * @param {string[]} [boldSet] 需要加粗的字符
  */
-function fillNumberFontText(ctx, text, x, y, size, spacing, fallbackSize) {
+function fillNumberFontText(ctx, text, x, y, size, spacing, fallbackSize, numberFont, forceFamily, boldSet) {
 	const s = String(text == null ? '' : text)
 	if (!s) return
-	// 回退字体（国铁宋）的字面比号码机大，用更小的字号与数字视觉齐平
 	const fbSize = fallbackSize || size
+	// 号码机字面偏小，按补偿系数放大，才能与宋体数字视觉齐平
+	const numSize = Math.round(size * NUMBER_FONT_SCALE)
 	let cx = x
+	// 同行内数字与汉字的字号不同，textBaseline='middle' 是按各自字号居中，
+	// 直接用同一个 y 会让大号数字在视觉上偏高。这里按字号差做垂直补偿，
+	// 让所有字符的墨迹中心对齐同一条水平线。
+	let refSize = fbSize
+	if (forceFamily) refSize = size
+	else if (numberFont) refSize = numSize
+	const baseY = y
 	for (const ch of s) {
-		const num = useNumberFont(ch)
-		ctx.font = num ? `${size}px ${FONT_NUMBER}` : `${fbSize}px ${SERIF}`
-		ctx.fillText(ch, cx, y)
-		cx += measure(ctx, ch) + spacing
+		let family = SERIF
+		let fs = fbSize
+		if (forceFamily) {
+			// 整段强制某个字体族（票号用 Arial / 宋体）
+			family = forceFamily
+			fs = size
+		} else if (numberFont && useNumberFont(ch)) {
+			// 数字走号码机（已按系数放大）；字母、符号回退宋体
+			family = FONT_NUMBER
+			fs = numSize
+		}
+		ctx.font = `${fs}px ${family}`
+		// 小字号相对基准字号略微下移，抵消「字越大视觉重心越靠上」的错觉
+		const w = measure(ctx, ch)
+		const cy = baseY + (refSize - fs) * 0.12
+		if (boldSet && boldSet.indexOf(ch) >= 0) {
+			// 「年月日元车号」等汉字加粗：系统宋体多无粗体字形，用描边增粗
+			fillTextBold(ctx, ch, cx, cy, Math.max(0.5, fs * 0.022))
+		} else {
+			ctx.fillText(ch, cx, cy)
+		}
+		cx += w + spacing
 	}
 }
 
@@ -190,7 +326,12 @@ export function renderTicket(ctx, bgImage, f, scale) {
 	ctx.fillRect(0, 0, W, H)
 	if (bgImage) {
 		// 四边各留 BG_INSET：底纹铺满白边以内的区域，留白醒目且不会被裁
-		ctx.drawImage(bgImage, BG_INSET, BG_INSET, BG_W, BG_H)
+		// H5 传 <img>，App 传本地文件路径，两种 drawImage 都认
+		try {
+			ctx.drawImage(bgImage, BG_INSET, BG_INSET, BG_W, BG_H)
+		} catch (e) {
+			// 底纹绘制失败不应让整张票出不来，退化成白底
+		}
 	}
 
 	ctx.textBaseline = 'middle'
@@ -202,7 +343,9 @@ export function renderTicket(ctx, bgImage, f, scale) {
 	ctx.textAlign = 'left'
 	// 号码机字体只有数字字形，字母前缀（如 A）自动回退国铁宋
 	// 字母前缀用更小字号（国铁宋字面更满，同字号会比号码机数字大一圈）
-	fillNumberFontText(ctx, f.ticketNo, b + a, y + d, 55, 2, 44)
+	// 上票号：Arial（真票票号是无衬线体，不是号码机）
+	// 字号 46：真票票号与站名同高，原来的 55 明显压过站名
+	fillNumberFontText(ctx, f.ticketNo, b + a, y + d, 46, 2, 46, false, TICKET_NO_FONT)
 
 	// ── 检票信息（右上，右对齐）──
 	ctx.fillStyle = 'black'
@@ -237,11 +380,13 @@ export function renderTicket(ctx, bgImage, f, scale) {
 
 	// ── 车次 + 下方箭头 ──
 	b = 400
-	// 车次号使用 traincode 字体（铁路车次专用字形）
-	ctx.font = `46px ${FONT_TRAINCODE}`
 	ctx.textAlign = 'center'
-	// 车次：字母前缀回退宋体，数字走号码机字体
-	fillNumberFontText(ctx, String(f.trainNo || ''), b + a, y + d, 46, 0, 32)
+	// 车次整串一次绘制。
+	// 不能用 fillNumberFontText 逐字画：它按字符逐个累加 x，
+	// 配合 textAlign='center' 时每个字符都各自居中，整串会整体偏移。
+	// 车次不含号码机数字，直接整串 fillText 即可，位置才准确。
+	ctx.font = `bold 50px ${SERIF}`
+	fillTextBold(ctx, String(f.trainNo || ''), b + a, y + d, 0.6)
 	// 箭头：横线 + 回勾
 	ctx.lineWidth = 2
 	ctx.setLineDash([])
@@ -262,16 +407,16 @@ export function renderTicket(ctx, bgImage, f, scale) {
 	ctx.textAlign = 'left'
 	putUnit(ctx, f.carriageNo, 40, () => (b + a), y + d, (nb) => { b = nb })
 	ctx.font = `24px ${SERIF}`
-	ctx.fillText('车', b + a, y + d)
+	fillTextBold(ctx, '车', b + a, y + d, 0.6)
 	b += measure(ctx, '车') + 3
 	{
-		// 座位号：数字走号码机字体
+		// 座位号：数字走号码机，字母 A–F 用宋体并加粗（真票的席别字母是粗体）
 		const v = String(f.seatNo || '')
-		fillNumberFontText(ctx, v, b + a, y + d, 40, 0, 24)
-		b += measureMixed(ctx, v, 40, 24) + 3
+		fillNumberFontText(ctx, v, b + a, y + d, 40, 0, 24, true, null, ['A','B','C','D','E','F','a','b','c','d','e','f'])
+		b += measureMixed(ctx, v, 40, 24, true) + 3
 	}
 	ctx.font = `24px ${SERIF}`
-	ctx.fillText('号', b + a, y + d)
+	fillTextBold(ctx, '号', b + a, y + d, 0.6)
 	b += measure(ctx, '号')
 	ctx.fillText(String(f.seatPosition || ''), b + a, y + d)
 
@@ -282,11 +427,11 @@ export function renderTicket(ctx, bgImage, f, scale) {
 	ctx.textAlign = 'left'
 	const priceNum = Number(f.price)
 	const priceText = `￥${(isNaN(priceNum) ? 0 : priceNum).toFixed(1)}`
-	// 票价：数字走号码机字体，￥ 与小数点回退宋体
-	fillNumberFontText(ctx, priceText, b + a, y + d, 36, 0, 24)
-	const priceW = measureMixed(ctx, priceText, 36, 24)
+	// 票价：数字走号码机，￥ 与小数点回退宋体
+	fillNumberFontText(ctx, priceText, b + a, y + d, 36, 0, 24, true)
+	const priceW = measureMixed(ctx, priceText, 36, 24, true)
 	ctx.font = `24px ${SERIF}`
-	ctx.fillText('元', b + priceW + 15, y + d)
+	fillTextBold(ctx, '元', b + priceW + 15, y + d, 0.6)
 
 	const marks = f.marks || {}
 	const ordered = [
@@ -323,9 +468,10 @@ export function renderTicket(ctx, bgImage, f, scale) {
 	// ── 证件号 + 姓名 ──
 	y += 40
 	ctx.textAlign = 'left'
-	// 证件号：数字与 X 走号码机字体
-	fillNumberFontText(ctx, String(f.identity || ''), b + a, y + d, 35, 0, 24)
-	ctx.font = `32px ${SERIF}`
+	// 证件号：数字走号码机，X / 星号回退宋体
+	fillNumberFontText(ctx, String(f.identity || ''), b + a, y + d, 35, 0, 24, true)
+	// 姓名：系统黑体（真票姓名为无衬线黑体）
+	ctx.font = `32px ${SANS}`
 	ctx.fillText(String(f.name || ''), 400 + a, y + d)
 
 	// ── 二维码（固定坐标，不叠加 dx/dy）──
@@ -345,17 +491,35 @@ export function renderTicket(ctx, bgImage, f, scale) {
 	y += 30
 	ctx.fillText(l3.sub, 300 + a, y + d)
 
-	// ── 底部机器码 ──
+	// ── 底部机器码（下票号）：宋体拉长版 ──
 	y += 50
-	ctx.font = `27px ${SERIF}`
 	ctx.textAlign = 'left'
 	let code = String(f.ticketMachineId || '').trim()
+	const idType = String(f.idType || '').trim()
 	if (!code) {
 		const serial = String(f.ticketSerial || '').trim()
-		const idType = String(f.idType || '').trim()
-		code = serial && idType ? `${serial}  ${idType}` : (serial || idType)
+		code = serial || ''
 	}
-	ctx.fillText(code, b + a, y + d)
+	// 真票底票号末尾带证件类型码（JM 居民身份证 / HZ 护照 / NG 港澳通行证），
+	// 它属于底票号的一部分，必须跟着整串一起拉伸加粗，不能漏掉
+	if (code && idType && code.indexOf(idType) < 0) {
+		code = code + '  ' + idType
+	} else if (!code && idType) {
+		code = idType
+	}
+	{
+		// 真票底部机器码是窄高字形：以基线为锚点向上纵向拉伸
+		// 整串（含尾部的证件类型码 JM/HZ/NG）一起拉伸并加粗，
+		// 否则类型码会显得又细又矮、和前半段不是一类字
+		const bx = b + a
+		ctx.save()
+		ctx.translate(bx, y + d)
+		ctx.scale(1, BOTTOM_NO_STRETCH_Y)
+		ctx.font = `25px ${BOTTOM_NO_FONT}`
+		fillTextBold(ctx, code, 0, 0, 0.55)
+		ctx.restore()
+		ctx.font = `27px ${SERIF}`
+	}
 }
 
 /** 站名区：站名(均布) + 「站」+ 拼音 */
@@ -406,31 +570,57 @@ function drawDateTime(ctx, dateStr, timeStr, x, y) {
 	let cx = x
 	// 数字（年月日、时刻）走号码机字体，汉字走宋体，字面高度不一致，
 	// 统一用 fillNumberFontText 混排，汉字字号比数字小一档与票面一致
-	const putNum = (txt, size) => {
-		fillNumberFontText(ctx, txt, cx, y, size, 3, 24)
-		cx += measureMixed(ctx, txt, size, 24) + 3
+	// 日期/时间的数字走号码机，年/月/日加粗宋体。
+	// 号码机字形的左右留白比宋体窄，字间距必须放大，否则「2025年」
+	// 会糊成一团、看起来像整体偏移。
+	const GAP = 2
+	// 号码机字形右侧留白很窄，下一个数字组紧贴前面的「年」时几乎是贴着的。
+	// 在每个数字组/时间组前面再多留一点，让「年」「开」不会被压住。
+	const LEAD = 1
+	const putNum = (txt, size, lead) => {
+		cx += lead || 0
+		fillNumberFontText(ctx, txt, cx, y, size, GAP, 24, true, null, BOLD_UNITS)
+		cx += measureMixed(ctx, txt, size, 24, true, GAP)
 	}
 	putNum(Y, 38)
 	putNum('年', 24)
-	putNum(M, 38)
+	putNum(M, 38, LEAD)
 	putNum('月', 24)
-	putNum(D, 38)
+	putNum(D, 38, LEAD)
 	putNum('日', 24)
-	cx += 10
+	// 日期与时间之间原本只有 10px，「日」与「17」几乎连在一起
+	cx += 6
 	const t = String(timeStr || '')
-	putNum(t, 38)
+	putNum(t, 38, LEAD)
 	putNum('开', 24)
 }
 
 /**
  * 混排文本的宽度：数字按号码机字号、其余按回退字号分别量后再相加
  */
-function measureMixed(ctx, text, size, fallbackSize) {
+/**
+ * 混排文本宽度
+ *
+ * 必须和 fillNumberFontText 用完全一致的字体与字号，
+ * 否则排版会错位（号码机放大后宽度更宽）。
+ *
+ * @param {boolean} [numberFont] 数字是否走号码机
+ */
+function measureMixed(ctx, text, size, fallbackSize, numberFont, spacing) {
 	const s = String(text == null ? '' : text)
+	const fbSize = fallbackSize || size
+	const numSize = Math.round(size * NUMBER_FONT_SCALE)
+	const gap = spacing || 0
 	let w = 0
 	for (const ch of s) {
-		ctx.font = useNumberFont(ch) ? `${size}px ${FONT_NUMBER}` : `${fallbackSize}px ${SERIF}`
-		w += measure(ctx, ch)
+		if (numberFont && useNumberFont(ch)) {
+			ctx.font = `${numSize}px ${FONT_NUMBER}`
+		} else {
+			ctx.font = `${fbSize}px ${SERIF}`
+		}
+		// 必须与 fillNumberFontText 的累加方式完全一致：
+		// 每字符宽度 + 字间距；漏算 spacing 会让后续内容逐字漂移
+		w += measure(ctx, ch) + gap
 	}
 	return w
 }
@@ -447,10 +637,10 @@ function drawMarkCircle(ctx, x, y) {
 
 /** 车厢号占位辅助：保持与原版一致的绘制顺序 */
 function putUnit(ctx, val, size, getB, y, setB) {
-	// 车厢号等数字走号码机字体
+	// 车厢号：数字走号码机
 	const v = String(val || '')
-	fillNumberFontText(ctx, v, getB() + 0, y, size, 0, 24)
-	setB(getB() + measureMixed(ctx, v, size, 24) + 3)
+	fillNumberFontText(ctx, v, getB() + 0, y, size, 0, 24, true)
+	setB(getB() + measureMixed(ctx, v, size, 24, true) + 3)
 }
 
 /** 二维码指向的固定地址 */
