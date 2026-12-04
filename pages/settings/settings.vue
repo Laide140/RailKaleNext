@@ -46,8 +46,7 @@
 				</view>
 				<view class="api-option" :class="{ active: apiSource === 'railgo' }" @tap="setApiSource('railgo')">
 					<view class="api-top">
-						<text class="api-name">RailGo</text>
-						<text class="api-badge friend">{{ $t('common.partner') }}</text>
+						<text class="api-name">RailGo API</text>
 					</view>
 					<text class="api-host">rg-api.zenglingkun.cn</text>
 				</view>
@@ -143,17 +142,35 @@
 					:class="{ active: uiFont === k }"
 					@tap="setUiFont(k)"
 				>
-					<!-- 原神字体：用预生成图片，避免这行预览受全局字体影响 -->
-					<image
+					<!-- 原神字体：用预生成图片，避免这行预览受全局字体影响。
+					     刻意不用 <image>：它的 src 会按「当前页面路由」解析，
+					     在 pages/settings/ 下会拼成 .../pages/settings/static/... 而 404。
+					     这里直接用 CSS 背景图，按站点基址解析，子路径部署也正确。 -->
+					<view
 						v-if="f.preview"
 						class="font-sample-img"
-						:src="f.preview"
-						mode="heightFix"
-					></image>
+						:style="{ backgroundImage: 'url(' + f.preview + ')' }"
+					></view>
 					<!-- 系统字体：固定字体栈，同样不跟随 --font -->
 					<text v-else class="font-sample" :style="{ fontFamily: f.sampleFamily }">Aa 铁路万花筒</text>
 					<text class="font-name">{{ f.labelKey ? $t(f.labelKey) : f.label }}</text>
 				</view>
+			</view>
+			<!-- 下载进度：字体 6.9MB，必须让用户看到真实进度 -->
+			<view class="font-progress" v-if="fontLoading">
+				<view class="fp-row">
+					<text class="fp-label">{{ $t('msg.fontDownloading') }}</text>
+					<text class="fp-pct">{{ fontTotal ? fontProgress + '%' : '' }}</text>
+				</view>
+				<view class="fp-track">
+					<!-- 拿不到 Content-Length 时用不定长动画，避免卡在 0% -->
+					<view
+						class="fp-fill"
+						:class="{ indet: !fontTotal }"
+						:style="fontTotal ? { width: fontProgress + '%' } : {}"
+					></view>
+				</view>
+				<text class="fp-size" v-if="fontTotal">{{ (fontProgress / 100 * fontTotal / 1048576).toFixed(1) }} / {{ (fontTotal / 1048576).toFixed(1) }} MB</text>
 			</view>
 			<text class="font-hint">{{ uiFontHint }}</text>
 		</view>
@@ -331,6 +348,9 @@
 				iconId: getCurrentIconId(),
 				railBinding: null,
 				localeChoice: '',   // '' = 跟随系统
+				fontLoading: false, // 原神字体按需下载中
+				fontProgress: 0,    // 下载进度 0-100
+				fontTotal: 0,       // 字体总字节数
 				localeTick: 0,      // 变更后触发重渲染
 				// 版本管理
 				versionCode: 0,
@@ -630,7 +650,21 @@
 			async setUiFont(key) {
 				if (!UI_FONTS[key]) return
 				if (key === this.uiFont) return
-				const ok = await applyUiFont(key)
+				// 字体不再随包分发，首次切换要下载 6.9MB：
+				// 必须显示真实进度，否则用户面对转圈毫无信息
+				const needDownload = key !== 'default'
+				if (needDownload) {
+					this.fontProgress = 0
+					this.fontTotal = 0
+					this.fontLoading = true
+				}
+				const ok = await applyUiFont(key, {
+					onProgress: (loaded, total) => {
+						this.fontTotal = total || 0
+						if (total > 0) this.fontProgress = Math.min(100, Math.round((loaded / total) * 100))
+					}
+				})
+				this.fontLoading = false
 				if (key !== 'default' && !ok) {
 					this.toast($t('msg.fontLoadFailed'))
 					return
@@ -852,10 +886,13 @@
 		border-color: var(--theme);
 	}
 	.font-sample-img {
+		/* 用背景图代替 <image>：按原图比例（544×112 ≈ 4.86:1）显示 */
 		height: 22px;
-		width: auto;
-		/* 图片自带透明底，居中显示 */
+		width: 107px;
 		display: block;
+		background-repeat: no-repeat;
+		background-position: left center;
+		background-size: contain;
 	}
 	.font-sample {
 		font-size: 20px;
@@ -870,6 +907,40 @@
 		color: var(--secondary);
 	}
 	.font-option.active .font-name { color: var(--theme-text); }
+	/* 字体下载进度 */
+	.font-progress {
+		margin-top: 10px;
+		padding: 10px 12px;
+		border-radius: 10px;
+		background: var(--bg);
+	}
+	.fp-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; }
+	.fp-label { font-size: 12px; color: var(--text); }
+	.fp-pct { font-size: 12px; color: var(--theme-text); font-weight: 600; }
+	.fp-track {
+		position: relative;
+		height: 5px;
+		border-radius: 3px;
+		background: rgba(128, 128, 128, .22);
+		overflow: hidden;
+	}
+	.fp-fill {
+		height: 100%;
+		border-radius: 3px;
+		background: var(--theme);
+		transition: width .2s ease;
+	}
+	/* 无 Content-Length：来回扫动，表示“在下载但不确定还剩多少” */
+	.fp-fill.indet {
+		width: 35%;
+		animation: fp-slide 1.1s ease-in-out infinite;
+	}
+	@keyframes fp-slide {
+		0% { transform: translateX(-100%); }
+		100% { transform: translateX(320%); }
+	}
+	.fp-size { display: block; margin-top: 5px; font-size: 11px; color: var(--secondary); }
+
 	.font-hint {
 		display: block;
 		font-size: 12px;

@@ -83,25 +83,41 @@ const SYSTEM_SANS = [
 	'sans-serif'
 ].map((f) => (f.indexOf(' ') >= 0 ? `"${f}"` : f)).join(', ')
 
+/**
+ * App / 小程序端 canvas 的 ctx.font 是简化实现：
+ * 只接受「单个字体名」，逗号分隔的字体栈会被整体判为无效并回退系统默认字体。
+ * 因此这里按平台给出两套值 —— H5 用完整字体栈保证各系统都有合适字形，
+ * App 端只给一个名字（安卓上 serif/sans-serif 这两个通用名是可用的）。
+ */
+const IS_APP = (function () {
+	// 用运行时特征判断，避免条件编译在非 vue 文件里不生效
+	// H5 有 window 且没有 plus 运行时；App 端有 plus
+	if (typeof plus !== 'undefined' && plus.runtime) return true
+	return false
+})()
+
 /** 站名字体（国铁宋） */
 const STATION_FONT = FONT_UITTI
-/** 其余文字字体（系统宋体） */
-const SERIF = SYSTEM_SONG
-/** 姓名用系统黑体 */
-const SANS = SYSTEM_SANS
+/** 其余文字字体（系统宋体）：App 端用通用 serif */
+const SERIF = IS_APP ? 'serif' : SYSTEM_SONG
+/** 姓名用系统黑体：App 端用通用 sans-serif */
+const SANS = IS_APP ? 'sans-serif' : SYSTEM_SANS
 
 /**
  * 上票号字体：Arial
  *
  * 取不到 Arial 时按 Helvetica / 无衬线顺序回退，避免落到宋体上。
  */
-const TICKET_NO_FONT = [
-	FONT_TICKETNO,      // 随包的 Arial，各端完全一致
-	'Arial',
-	'Helvetica Neue',
-	'Helvetica',
-	'sans-serif'
-].map((f) => (f.indexOf(' ') >= 0 || f === FONT_TICKETNO ? `"${f}"` : f)).join(', ')
+// App 端只能给单个字体名，H5 才用完整栈
+const TICKET_NO_FONT = IS_APP
+	? FONT_TICKETNO
+	: [
+		FONT_TICKETNO,      // 随包的 Arial，各端完全一致
+		'Arial',
+		'Helvetica Neue',
+		'Helvetica',
+		'sans-serif'
+	].map((f) => (f.indexOf(' ') >= 0 || f === FONT_TICKETNO ? `"${f}"` : f)).join(', ')
 
 /**
  * 下票号（底部机器码）字体：宋体拉长版
@@ -187,7 +203,8 @@ function fillTextBold(ctx, text, x, y, strength) {
 		ctx.lineWidth = w
 		ctx.lineJoin = 'round'
 		ctx.miterLimit = 2
-		ctx.strokeText(t, x, y)
+		// 部分基座没有 strokeText，缺失时退化为普通填充（不加粗）
+		if (typeof ctx.strokeText === 'function') ctx.strokeText(t, x, y)
 	} catch (e) {}
 	ctx.strokeStyle = prevStroke
 	ctx.lineWidth = prevWidth
@@ -278,7 +295,11 @@ function fillNumberFontText(ctx, text, x, y, size, spacing, fallbackSize, number
 function measure(ctx, text) {
 	const s = String(text == null ? '' : text)
 	if (!s) return 0
-	if (typeof ctx.measureText === 'function') {
+	// App 端不要用 measureText：uni.createCanvasContext 的实现在自定义字体下
+	// 返回的是回退字体的度量，甚至对单字符返回整串宽度，导致逐字推进量算错，
+	// 票面表现为「每个字之间都被拉开」。这里直接用字号估算，
+	// 结果稳定且与 fillText 的实际推进基本一致。
+	if (!IS_APP && typeof ctx.measureText === 'function') {
 		try {
 			const m = ctx.measureText(s)
 			if (m && typeof m.width === 'number' && !isNaN(m.width) && m.width > 0) return m.width
@@ -289,14 +310,24 @@ function measure(ctx, text) {
 
 /** 按 font 里声明的字号估算宽度（Times New Roman：中文 1、数字 0.5、大写 0.722） */
 function estimateWidth(ctx, s) {
-	const m = /(\d+(?:\.\d+)?)px/.exec(String(ctx.font || '30px'))
+	const fontStr = String(ctx.font || '30px')
+	const m = /(\d+(?:\.\d+)?)px/.exec(fontStr)
 	const size = m ? parseFloat(m[1]) : 30
+	// 号码机字体的数字比常规字体窄得多（实测约 0.29em），
+	// 按常规的 0.5em 会把宽度高估一大截，逐字绘制时字间距就被撑开。
+	const isNumberFont = fontStr.indexOf(FONT_NUMBER) >= 0
 	let w = 0
 	for (let i = 0; i < s.length; i++) {
 		const c = s.charCodeAt(i)
-		if (c === 32) w += 0.25
-		else if (c < 0x7f) w += (c >= 65 && c <= 90) ? 0.722 : 0.5
-		else w += 1
+		if (isNumberFont && c >= 48 && c <= 57) {
+			w += 0.30
+		} else if (c === 32) {
+			w += 0.25
+		} else if (c < 0x7f) {
+			w += (c >= 65 && c <= 90) ? 0.68 : 0.5
+		} else {
+			w += 1
+		}
 	}
 	return w * size
 }
@@ -316,9 +347,16 @@ export function renderTicket(ctx, bgImage, f, scale) {
 	// 必须传 1，否则内容会被放大后画到画布之外。
 	const k = scale > 0 ? scale : 1
 
-	// 后续所有绘制沿用 800×535 的坐标，由 transform 统一缩放
-	ctx.setTransform(1, 0, 0, 1, 0, 0)
-	ctx.scale(k, k)
+	// 后续所有绘制沿用 800×535 的坐标，需要按倍率缩放。
+	//
+	// App 端（uni.createCanvasContext）绝对不能调 setTransform：
+	// 它虽然存在，但会把绘制队列重置掉 —— 之后所有 fillRect/fillText
+	// 都不生效，draw 的回调也不再触发，最终导出一张白票。
+	// 画布每次都是新建的，状态本来就是干净的，无需复位；
+	// 倍率用 scale 表达即可（App 端恒为 1，等于不变换）。
+	if (k !== 1 && typeof ctx.scale === 'function') {
+		ctx.scale(k, k)
+	}
 
 	// ── 画布底：白底 + 底纹（底纹四周留出 BG_INSET 白边）──
 	ctx.clearRect(0, 0, W, H)
@@ -385,11 +423,13 @@ export function renderTicket(ctx, bgImage, f, scale) {
 	// 不能用 fillNumberFontText 逐字画：它按字符逐个累加 x，
 	// 配合 textAlign='center' 时每个字符都各自居中，整串会整体偏移。
 	// 车次不含号码机数字，直接整串 fillText 即可，位置才准确。
-	ctx.font = `bold 50px ${SERIF}`
-	fillTextBold(ctx, String(f.trainNo || ''), b + a, y + d, 0.6)
+	// 不用 bold 前缀：App 端 canvas 的 ctx.font 解析不了粗体写法，
+	// 整条 font 会失效并回退默认字体。改用与其它字段一致的描边加粗。
+	ctx.font = `50px ${SERIF}`
+	fillTextBold(ctx, String(f.trainNo || ''), b + a, y + d, 0.8)
 	// 箭头：横线 + 回勾
 	ctx.lineWidth = 2
-	ctx.setLineDash([])
+	if (typeof ctx.setLineDash === 'function') ctx.setLineDash([])
 	ctx.beginPath()
 	ctx.moveTo(b + a - 55, y + d + 30)
 	ctx.lineTo(b + a - 55 + 120, y + d + 30)
@@ -479,9 +519,9 @@ export function renderTicket(ctx, bgImage, f, scale) {
 
 	// ── 虚线框 + 两行说明 ──
 	y += 20
-	ctx.setLineDash([10, 5])
+	if (typeof ctx.setLineDash === 'function') ctx.setLineDash([10, 5])
 	ctx.strokeRect(b + 40 + a, y + d, 460, 70)
-	ctx.setLineDash([])
+	if (typeof ctx.setLineDash === 'function') ctx.setLineDash([])
 
 	y += 20
 	ctx.font = `24px ${SERIF}`
@@ -627,7 +667,7 @@ function measureMixed(ctx, text, size, fallbackSize, numberFont, spacing) {
 
 /** 票种圈标（半径 15，中心相对文字偏移 +12 / -2） */
 function drawMarkCircle(ctx, x, y) {
-	ctx.setLineDash([])
+	if (typeof ctx.setLineDash === 'function') ctx.setLineDash([])
 	ctx.lineWidth = 2
 	ctx.beginPath()
 	ctx.arc(x + 12, y - 2, 15, 0, Math.PI * 2)

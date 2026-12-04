@@ -4,7 +4,7 @@
  *
  * 支持两套数据源（可在设置中切换，默认“新”）：
  *   next   ：新（推荐）  https://next.laide.net.cn/api/v3
- *   railgo ：RailGo 友商 https://rg-api.zenglingkun.cn / data.railgo.zenglingkun.cn / emu.railgo.zenglingkun.cn
+ *   railgo ：RailGo API https://rg-api.zenglingkun.cn / data.railgo.zenglingkun.cn / emu.railgo.zenglingkun.cn
  *
  * 说明：RailGo 仅支持部分端点（车站大屏 / 检票口 / 线路图）。
  * 其它端点若选择了 RailGo，会自动回退到「新」数据源。

@@ -684,8 +684,10 @@
 			/** App 端缩略图：静态地图（点击进全屏页看可交互地图） */
 			staticMapUrl() {
 				if (!this.stationLng || !this.stationLat) return ''
-				// 高德静态图 v3 标注格式：size:large|color:0xRRGGBB|label:A|lng,lat
-				const marker = `size:large|color:0xE8453C|label:A|${this.stationLng},${this.stationLat}`
+				// 高德静态图 v3 标注格式：尺寸,颜色,标签:经度,纬度
+				// 注意是「逗号分隔」而不是竖线；写成竖线服务端会返回
+				// UNKNOWN_ERROR(20003)，整张图都出不来（表现就是一片灰）
+				const marker = `large,0xE8453C,A:${this.stationLng},${this.stationLat}`
 				return getAmapStaticMap('750*420', marker, null) +
 					`&location=${this.stationLng},${this.stationLat}&zoom=16&scale=2`
 			},

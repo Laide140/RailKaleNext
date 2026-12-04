@@ -52,6 +52,13 @@
 						logo: '/static/partners/railtrack.jpg',
 						scope: $t('partners.railTrackScope'),
 						url: 'https://railtrack.top/app'
+					},
+					{
+						key: 'trafarch',
+						name: 'TrafArch',
+						logo: '/static/partners/trafarch.png',
+						scope: $t('partners.trafarchScope'),
+						url: 'https://trafarch.top'
 					}
 				]
 			}

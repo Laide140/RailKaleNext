@@ -143,7 +143,8 @@
 			 */
 			staticMapUrl() {
 				if (!this.mapLng || !this.mapLat) return ''
-				const marker = 'size:large|color:0xE8453C|label:A|' + this.mapLng + ',' + this.mapLat
+				// 同车站页：尺寸,颜色,标签:坐标（逗号分隔，竖线会导致 20003 错误）
+				const marker = 'large,0xE8453C,A:' + this.mapLng + ',' + this.mapLat
 				return getAmapStaticMap('750*420', marker, null) +
 					'&location=' + this.mapLng + ',' + this.mapLat +
 					'&zoom=12&scale=2&_t=' + this.mapTick

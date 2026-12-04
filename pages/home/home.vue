@@ -5,11 +5,6 @@
 		<update-bar />
 
 		<!-- 通知条：点击查看全文 -->
-		<view class="notice-bar" v-if="!noticeRead" @tap="showRailgoNotice">
-			<i class="fas fa-bell notice-icon"></i>
-			<text class="notice-text">{{ $t('home.noticeTitle') }}</text>
-			<i class="fas fa-chevron-right notice-arrow"></i>
-		</view>
 
 		<!-- 顶部搜索框：输入车次或车站，边输入边给候选 -->
 		<view class="search-wrap">
@@ -129,20 +124,6 @@
 			</view>
 		</template>
 
-		<!-- RailGo 安装提示：图片做背景，文案叠在上面 -->
-		<view class="railgo-mask" v-if="showRailgoTip" @tap="closeRailgoTip" @touchmove.stop.prevent="noop">
-			<view class="railgo-card" @tap.stop="noop">
-				<!-- 标题与正文直接压在背景图上 -->
-				<image class="railgo-bg" src="@/static/railgo-tip.png" mode="widthFix"></image>
-				<!-- 标题+正文：垂直居中偏上 -->
-				<view class="railgo-overlay">
-					<text class="railgo-title">{{ $t('home.railgoTipTitle') }}</text>
-					<text class="railgo-text">{{ $t('home.noticeText') }}</text>
-				</view>
-				<!-- 按钮：贴在波浪上方 -->
-				<view class="railgo-btn" @tap="closeRailgoTip">{{ $t('msg.understood') }}</view>
-			</view>
-		</view>
 
 		<app-toast ref="toast" />
 		<app-modal ref="modal" />
@@ -163,19 +144,11 @@
 				sections: SECTIONS,
 				allFeatures: FEATURES,
 				searchText: '',
-				showRailgoTip: false,
-				noticeRead: false,
 				suggestions: [],
 				showSuggest: false,
 				searchTimer: null,
 				searchSeq: 0
 			}
-		},
-		onLoad() {
-			try { this.noticeRead = !!uni.getStorageSync('railgo_notice_read') } catch (e) {}
-			// #ifdef APP-PLUS
-			this.checkRailgoInstalled()
-			// #endif
 		},
 		computed: {
 			homeLayout() { return this.$store.state.settings.homeLayout },
@@ -193,46 +166,6 @@
 			}
 		},
 		methods: {
-			/**
-			 * 检测本机是否装了 RailGo（包名 com.azstudio.railgo）
-			 *
-			 * 仅 Android 可检测：iOS 沙盒禁止读取其他应用，
-			 * 也没有「查包名」的权限，无法判断是否安装，因此 iOS 不弹。
-			 * 已提示过就不再弹（记住选择）。
-			 */
-			checkRailgoInstalled() {
-				try {
-					if (typeof plus === 'undefined' || !plus.runtime) return
-					if (plus.os && plus.os.name === 'iOS') return
-					const installed = plus.runtime.isApplicationExist({ pname: 'com.azstudio.railgo' })
-					if (!installed) return
-					if (uni.getStorageSync('railgo_tip_shown')) return
-					this.showRailgoTip = true
-				} catch (e) {}
-			},
-			closeRailgoTip() {
-				this.showRailgoTip = false
-				try { uni.setStorageSync('railgo_tip_shown', 1) } catch (e) {}
-				// 看过正文后，首页通知条一并移除
-				this.markNoticeRead()
-			},
-			// 标记通知已读：移除首页通知条
-			markNoticeRead() {
-				this.noticeRead = true
-				try { uni.setStorageSync('railgo_notice_read', 1) } catch (e) {}
-			},
-			// 通知栏：展示同一段说明
-			showRailgoNotice() {
-				this.dialog({
-					title: $t('home.noticeTitle2'),
-					content: $t('home.noticeText'),
-					showCancel: false,
-					confirmText: $t('msg.understood')
-				}).then(r => {
-					// 点「我知道了」后移除通知条（返回按钮等非确认关闭不移除）
-					if (r && r.confirm) this.markNoticeRead()
-				})
-			},
 			noop() {},
 			featureIcon(id) { const f = getFeature(id); return f ? f.icon : 'fa-question' },
 			featureLabel(id) {
@@ -430,96 +363,7 @@
 	/* ===== Search ===== */
 	/* 搜索框外层：给候选列表定位用 */
 	/* 通知条 */
-	.notice-bar {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		margin: 8px 16px 4px;
-		padding: 11px 14px;
-		background: #FFF8E1;
-		border-radius: 12px;
-		border: 1px solid #F5E2A8;
-		position: relative;
-		z-index: 20;
-	}
-	.notice-bar:active { opacity: 0.8; }
-	.notice-icon { font-size: 14px; color: #E0A100; }
-	.notice-text { flex: 1; font-size: 13px; color: #8A6300; font-weight: 500; }
-	.notice-arrow { font-size: 11px; color: #C9A227; }
 
-	/* RailGo 提示弹窗 */
-	.railgo-mask {
-		position: fixed;
-		left: 0; top: 0; right: 0; bottom: 0;
-		background: rgba(0, 0, 0, 0.55);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: 4000;
-		padding: 0 28px;
-	}
-	.railgo-card {
-		width: 100%;
-		max-width: 320px;
-		border-radius: 18px;
-		overflow: hidden;
-		background: var(--card);
-		position: relative;
-	}
-	/* 背景图：原图 1086×1448（3:4） */
-	.railgo-bg { width: 100%; display: block; }
-	/*
-	 * 文字层：压在图片上部空白区。
-	 * 原图上半部约 75% 是纯色渐变留白，底部是波浪与 logo，
-	 * 因此文字必须贴顶部排布，不能压到底部。
-	 */
-	.railgo-overlay {
-		position: absolute;
-		left: 0;
-		right: 0;
-		/* 上边界到波浪顶：图片高约 75% 是留白，文字块居中其中 */
-		top: 8%;
-		height: 58%;
-		padding: 0 18px;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 14px;
-		text-align: center;
-	}
-	.railgo-title {
-		font-size: 18px;
-		font-weight: 700;
-		color: #1B3A6B;
-		line-height: 1.4;
-	}
-	.railgo-text {
-		font-size: 14.5px;
-		line-height: 1.8;
-		color: #41597E;
-		/* 两端对齐：整行撑满；最后一行左对齐，避免被拉伸 */
-		text-align: justify;
-		text-align-last: left;
-		word-break: break-word;
-	}
-	/* 按钮：绝对定位在波浪正上方（图片底部约 20% 为波浪带） */
-	.railgo-btn {
-		position: absolute;
-		left: 50%;
-		bottom: 25%;
-		transform: translateX(-50%);
-		min-width: 168px;
-		text-align: center;
-		padding: 12px 30px;
-		border-radius: 24px;
-		background: rgba(255, 255, 255, 0.94);
-		color: #1B3A6B;
-		font-size: 15.5px;
-		font-weight: 600;
-		box-shadow: 0 3px 12px rgba(31, 82, 158, 0.22);
-	}
-	.railgo-btn:active { opacity: 0.85; }
 
 	.search-wrap { position: relative; z-index: 20; }
 	/* 候选列表 */

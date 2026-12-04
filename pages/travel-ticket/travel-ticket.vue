@@ -178,9 +178,27 @@
 			</view>
 		</view>
 
-		<view class="empty" v-if="!item">
+		<view class="empty" v-if="!item && !railResolving">
 			<text>{{ $t('travel.notFound') }}</text>
 		</view>
+		<view class="empty" v-else-if="railResolving">
+			<text>{{ $t('common.loading') }}</text>
+		</view>
+
+		<!-- 离屏画布：App 端出票要先用 canvas 渲染再导出图片。
+		     没有这个节点时 uni.createCanvasContext 拿不到画布，
+		     会抛 Cannot read property 'id' of undefined（栈里是 createCanvasContext）。
+		     尺寸与 manifest.json 的 canvases 声明保持一致（800×535）。 -->
+		<!-- #ifndef H5 -->
+		<view class="canvas-holder">
+			<canvas
+				canvas-id="ticketCanvas"
+				id="ticketCanvas"
+				class="render-canvas"
+				:style="canvasStyle"
+			></canvas>
+		</view>
+		<!-- #endif -->
 
 		<!-- 打印舞台：出票机吐票动画 -->
 		<view class="print-stage" v-if="printing">
@@ -225,7 +243,8 @@
 <script>
 	import { t as $t } from '@/common/i18n.js'
 
-	import { getTravel, getTicketMeta, setTicketMeta, updateTravel } from '@/common/travel.js'
+	import { getTravel, getTicketMeta, setTicketMeta, setRailTravels, updateTravel } from '@/common/travel.js'
+	import { fetchBoundTrips } from '@/common/raillog.js'
 	import { buildBottomTicketNo, buildBottomTicketNoFromMeta, isValidTicketNo } from '@/common/bottom-ticket-no.js'
 	import { getPinyin } from '@/common/station.js'
 	import { getSeatPrices } from '@/service/api.js'
@@ -279,6 +298,36 @@
 	}
 
 	/**
+	 * 给 Promise 加超时
+	 *
+	 * 出票链路上有多处原生回调（字体加载、文件写入、canvas 导出），
+	 * 任意一个不回调都会让界面永远停在工作态。
+	 *
+	 * @param {Promise} p
+	 * @param {number} ms
+	 * @param {string} [msg]
+	 */
+	function withTimeout(p, ms, msg) {
+		return new Promise((resolve, reject) => {
+			let settled = false
+			const timer = setTimeout(() => {
+				if (settled) return
+				settled = true
+				reject(new Error(msg || '生成超时，请重试'))
+			}, ms)
+			Promise.resolve(p).then(
+				(v) => { if (!settled) { settled = true; clearTimeout(timer); resolve(v) } },
+				(e) => { if (!settled) { settled = true; clearTimeout(timer); reject(e) } }
+			)
+		})
+	}
+
+	/** RailLog 行程的 id 带 rl_ 前缀（见 common/raillog.js 的 toTravelShape） */
+	function isRailTravelId(id) {
+		return /^rl[_-]/.test(String(id || ''))
+	}
+
+	/**
 	 * 证件类型
 	 *
 	 * 用函数而不是模块常量：常量在模块加载时只求值一次，
@@ -297,6 +346,7 @@
 		data() {
 			return {
 				travelId: '',
+				railResolving: false,   // 正在重新同步 RailLog 行程
 				idType: 'JM',   // 证件类型选择结果
 				item: null,
 				loading: false,
@@ -310,6 +360,10 @@
 			}
 		},
 		computed: {
+			/** 离屏画布尺寸：与 manifest 的 canvases 声明一致 */
+			canvasStyle() {
+				return 'width:800px;height:535px;'
+			},
 			/** 当前证件类型的中文名 */
 			/** 证件类型选项（函数式，切换语言会自动重算） */
 			idTypeList() {
@@ -351,11 +405,27 @@
 				return seat || place
 			}
 		},
-		onLoad(options) {
+		async onLoad(options) {
 			const id = options && options.travelId ? decodeURIComponent(options.travelId) : ''
 			if (!id) return
 			this.travelId = id
 			this.item = getTravel(id)
+			if (this.item) return
+			// RailLog 行程不落本地存储，只存在于内存缓存里。
+			// 冷启动 / 页面栈重建后缓存是空的，按 id 就取不到，
+			// 之前会直接让 this.item 变成 undefined 并在出票时崩溃。
+			// 这里重新同步一次 RailLog 行程再取。
+			if (!isRailTravelId(id)) return
+			this.railResolving = true
+			try {
+				const r = await fetchBoundTrips()
+				setRailTravels(r.trips || [])
+				this.item = getTravel(id)
+			} catch (e) {
+				// 网络失败就保持空态，由页面提示「行程不存在」
+			} finally {
+				this.railResolving = false
+			}
 		},
 		methods: {
 			/** 补齐票面必填信息：上票号 / 下票号 / 身份证 */
@@ -567,6 +637,11 @@
 					this.toast($t('travelTicket.hasRequired'))
 					return
 				}
+				if (!this.item) {
+					this.toast($t('travel.notFound'))
+					this.confirming = false
+					return
+				}
 				// 写回行程本体（下次进来不用再填）
 				const patch = {
 					train: cf.train.trim(),
@@ -633,11 +708,22 @@
 			},
 
 			async printTicket() {
-				if (!this.item || this.loading) return
-				// 扫码导入的行程带有打票元数据，票号/票价/席别可直接沿用真实值
-				const meta = getTicketMeta(this.item.id) || {}
+				if (this.loading) return
 				this.loading = true
 				try {
+					// item 可能因为页面栈重建/RailLog 缓存清空而丢失，
+					// 这里再按 id 取一次，取不到才提示，避免把 undefined.id
+					// 这种内部错误抛给用户
+					if (!this.item && this.travelId) {
+						this.item = getTravel(this.travelId)
+					}
+					if (!this.item) {
+						this.loading = false
+						this.toast($t('travel.notFound'))
+						return
+					}
+					// 扫码导入的行程带有打票元数据，票号/票价/席别可直接沿用真实值
+					const meta = getTicketMeta(this.item.id) || {}
 					// 先弹确认表单，用户可改全部字段；取消则不出票
 					const cf = await this.openConfirm(meta)
 					if (!cf) return
@@ -656,7 +742,8 @@
 						if (it.end) endPY = await getPinyin(String(it.end).replace(/站$/, ''))
 					} catch (e) {}
 					// 走本地离线渲染器，与服务端接口无关
-					this.ticketSrc = await renderTicketImage({
+					// 总的兜底超时：任何一步挂住都不该让按钮一直转圈
+					this.ticketSrc = await withTimeout(renderTicketImage({
 						ticketNo: info.upperNo,
 						startStation: it.start || '',
 						endStation: it.end || '',
@@ -682,13 +769,19 @@
 						marks: (Object.keys(it.marks || {}).length ? it.marks : (meta.ticketMarks || {})),
 						// 与纪念车票保持一致的票面说明
 						lines: { line1: '', line2: $t('travelTicket.noForReimburse'), line3: null }
-					})
+					}, this), 60000)
 					// 出票动画：先把车票盖住，动画结束再展示
 					this.printing = true
 					setTimeout(() => { this.printing = false }, 1600)
 				} catch (e) {
-					console.log('[行程车票] 出票失败:', e && (e.message || e))
-					this.toast('出票失败，请重试')
+					const msg = (e && (e.message || e.errMsg)) || String(e)
+					console.log('[行程车票] 出票失败:', msg, (e && e.stack) || '')
+					// 带上堆栈首帧便于定位：真机上 console 看不到时只能靠 toast
+					let where = ''
+					const st = (e && e.stack) || ''
+					const m = /at\s+([\w$.]+)\s*\(/.exec(st)
+					if (m) where = ' @' + m[1]
+					this.toast('出票失败：' + msg + where)
 				} finally {
 					this.loading = false
 				}
@@ -761,6 +854,30 @@
 </script>
 
 <style lang="scss">
+	/* 离屏画布：App 端出票用，移出可视区且不参与布局 */
+	/* 离屏画布容器
+	   App 端 draw() 的回到只有在节点真正参与渲染时才会触发：
+	   把容器挪到 left:-2000px 时节点虽存在（节点查询能查到 800×535），
+	   但 draw 回调永远不来，界面就卡在「生成中」。
+	   这里改为留在视口内、完全透明、尺寸 0 + overflow 裁剪，
+	   既看不见也不挡交互，同时保证原生 canvas 正常渲染。 */
+	.canvas-holder {
+		position: fixed;
+		left: 0;
+		top: 0;
+		width: 0;
+		height: 0;
+		overflow: hidden;
+		opacity: 0;
+		pointer-events: none;
+		z-index: -1;
+	}
+	.render-canvas {
+		position: absolute;
+		left: 0;
+		top: 0;
+	}
+
 	/* ===== 生成前确认表单 ===== */
 	.cf-mask {
 		position: fixed; inset: 0; z-index: 9500;
