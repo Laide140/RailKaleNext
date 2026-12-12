@@ -3,7 +3,6 @@
 
 		<view class="head">
 			<text class="head-title">{{ $t('scan.title') }}</text>
-			<text class="head-sub">{{ $t('scan.subtitle') }}</text>
 		</view>
 
 		<!-- 扫码入口 -->

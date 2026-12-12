@@ -1,222 +1,180 @@
 <template>
 	<view class="about" :style="themeStyle">
-		<view class="content">
-			<view class="qrcode">
-				<image src="https://img.cdn.aliyun.dcloud.net.cn/guide/uniapp/app_download.png" @longtap="save"></image>
-				<text class="tip">扫码体验uni-app</text>
+
+		<!-- 头部：图标 + 名称 + 版本 -->
+		<view class="hero">
+			<image class="hero-icon" src="/static/icon_next.png" mode="aspectFit"></image>
+			<text class="hero-name">{{ appName }}</text>
+			<text class="hero-version">v{{ appVersion }}</text>
+		</view>
+
+		<!-- 软件介绍 -->
+		<view class="card">
+			<text class="card-title">{{ $t('about.introTitle') }}</text>
+			<view class="intro">
+				<text class="intro-p" v-for="(p, i) in introParagraphs" :key="i">{{ p }}</text>
 			</view>
-			<view class="desc">
-				<text class="code">uni-app</text>
-				是一个使用 <text class="code">Vue.js</text> 开发跨平台应用的前端框架。
-			</view>
-			<view class="source">
-				<view class="title">本示例源码获取方式：</view>
-				<view class="source-list">
-					<view class="source-cell">
-						<text space="nbsp">1. </text>
-						<text>下载 HBuilderX，新建 uni-app 项目时选择 <text class="code">Hello uni-app</text> 模板。</text>
-					</view>
-					<view class="source-cell">
-						<text space="nbsp">2. </text>
-						<u-link class="link" :href="'https://github.com/dcloudio/hello-uniapp'" :text="'https://github.com/dcloudio/hello-uniapp'"></u-link>
-					</view>
+		</view>
+
+		<!-- 合作伙伴 -->
+		<view class="card">
+			<text class="card-title">{{ $t('about.partnersTitle') }}</text>
+			<view class="partner-list">
+				<view
+					class="partner"
+					v-for="p in partners"
+					:key="p.key"
+					hover-class="partner-hover"
+					@tap="openSite(p)"
+				>
+					<image class="partner-logo" :src="p.logo" mode="aspectFill"></image>
+					<text class="partner-name">{{ p.name }}</text>
 				</view>
 			</view>
-			<!-- #ifdef APP-PLUS -->
-			<button type="primary" @click="share">{{ $t('common.share') }}</button>
-			<!-- #endif -->
 		</view>
-		<!-- #ifdef APP-PLUS -->
-		<view class="version">
-			当前版本：{{version}}
+
+		<!-- 备案号预留区：号码在 package.json 的 beian_number 配置 -->
+		<view class="beian-wrap" v-if="beianNumber">
+			<text class="beian-text">{{ beianNumber }}</text>
 		</view>
-		<!-- #endif -->
 	</view>
 </template>
 
 <script>
 	import { t as $t } from '@/common/i18n.js'
-
-	import {
-		version
-	} from '../../package.json'
+	import pkg from '@/package.json'
 
 	export default {
 		data() {
 			return {
-				providerList: [],
-				version
+				appName: (pkg && pkg.displayName) || 'RailKale: Next',
+				appVersion: (pkg && pkg.version) || '1.0.0',
+				beianNumber: String((pkg && pkg.beian_number) || '').trim()
 			}
 		},
-		onLoad() {
-			// #ifdef APP-PLUS
-			uni.getProvider({
-				service: 'share',
-				success: (result) => {
-					const data = [];
-					for (let i = 0; i < result.provider.length; i++) {
-						switch (result.provider[i]) {
-							case 'weixin':
-								data.push({
-									name: '分享到微信好友',
-									id: 'weixin'
-								});
-								data.push({
-									name: '分享到微信朋友圈',
-									id: 'weixin',
-									type: 'WXSceneTimeline'
-								});
-								break;
-							case 'qq':
-								data.push({
-									name: '分享到QQ',
-									id: 'qq'
-								});
-								break;
-							default:
-								break;
-						}
-					}
-					this.providerList = data;
-				},
-				fail: (error) => {
-					console.log($t('msg.shareChannelFailed') + JSON.stringify(error));
-				}
-			});
-			// #endif
+		computed: {
+			introParagraphs() {
+				return [$t('about.p1'), $t('about.p2'), $t('about.p3'), $t('about.p4')]
+			},
+			partners() {
+				return [
+					{ key: 'railLog', name: 'RailLog', logo: '/static/partners/raillog.png', url: 'https://raillog.top' },
+					{ key: 'railTrack', name: 'RailTrack', logo: '/static/partners/railtrack.jpg', url: 'https://railtrack.top/app' },
+					{ key: 'trafarch', name: 'TrafArch', logo: '/static/partners/trafarch.png', url: 'https://trafarch.top' }
+				]
+			}
 		},
 		methods: {
-			// #ifdef APP-PLUS
-			save() {
-				uni.showActionSheet({
-					itemList: [$t('msg.saveImageToAlbum')],
-					success: () => {
-						plus.gallery.save('https://img.cdn.aliyun.dcloud.net.cn/guide/uniapp/app_download.png', function() {
-							uni.showToast({
-								title: $t('msg.saveSuccess'),
-								icon: 'none'
-							});
-						}, function() {
-							uni.showToast({
-								title: $t('msg.saveFailedRetry2'),
-								icon: 'none'
-							});
-						});
-					}
-				});
-			},
-			share(e) {
-				if (this.providerList.length === 0) {
-					uni.showModal({
-						title: $t('msg.noShareChannel'),
-						showCancel: false
-					});
-					return;
-				}
-				let itemList = this.providerList.map(function(value) {
-					return value.name;
-				})
-				uni.showActionSheet({
-					itemList: itemList,
-					success: (res) => {
-						let provider = this.providerList[res.tapIndex].id;
-						uni.share({
-							provider: provider,
-							scene: this.providerList[res.tapIndex].type && this.providerList[res.tapIndex].type === 'WXSceneTimeline' ?
-								'WXSceneTimeline' : "WXSceneSession",
-							type: (provider === "qq") ? 1 : 0,
-							title: $t('msg.welcomeUniapp'),
-							summary: 'uni-app 是一个使用 Vue.js 开发跨平台应用的前端框架',
-							imageUrl: 'https://web-assets.dcloud.net.cn/unidoc/zh/8.jpg',
-							href: "https://m3w.cn/uniapp",
-							success: (res) => {
-								console.log("success:" + JSON.stringify(res));
-							},
-							fail: (e) => {
-								uni.showModal({
-									content: e.errMsg,
-									showCancel: false
-								})
-							}
-						});
-					}
-				})
+			openSite(p) {
+				// #ifdef H5
+				window.open(p.url, '_blank')
+				// #endif
+				// #ifndef H5
+				plus.runtime.openURL(p.url)
+				// #endif
 			}
-			// #endif
 		}
 	}
 </script>
 
-<style>
-	page,
-	view {
-		display: flex;
-	}
-
-	page {
-		min-height: 100%;
-		background-color: #FFFFFF;
-	}
-
-	image {
-		width: 360rpx;
-		height: 360rpx;
-	}
-
+<style lang="scss">
 	.about {
-		flex-direction: column;
-		flex: 1;
+		padding: 16px;
+		background: var(--bg);
+		min-height: 100vh;
+		box-sizing: border-box;
 	}
 
-	.content {
-		flex: 1;
-		padding: 30rpx;
+	.hero {
+		padding: 28px 16px 24px;
+		display: flex;
 		flex-direction: column;
-		justify-content: center;
+		align-items: center;
+	}
+	.hero-icon {
+		width: 76px;
+		height: 76px;
+		border-radius: 18px;
+	}
+	.hero-name {
+		margin-top: 14px;
+		font-size: 19px;
+		font-weight: 600;
+		color: var(--text);
+	}
+	.hero-version {
+		margin-top: 4px;
+		font-size: 13px;
+		color: var(--secondary);
 	}
 
-	.qrcode {
+	.card {
+		background: var(--card);
+		border-radius: 14px;
+		padding: 16px;
+		margin-bottom: 14px;
+	}
+	.card-title {
+		display: block;
+		font-size: 15px;
+		font-weight: 600;
+		color: var(--text);
+		margin-bottom: 10px;
+	}
+
+	.intro {
+		display: flex;
+		flex-direction: column;
+	}
+	.intro-p {
+		display: block;
+		font-size: 14px;
+		line-height: 1.75;
+		color: var(--text);
+		margin-bottom: 10px;
+	}
+	.intro-p:last-child {
+		margin-bottom: 0;
+	}
+
+	.partner-list {
+		display: flex;
+		flex-wrap: wrap;
+	}
+	.partner {
 		display: flex;
 		align-items: center;
-		flex-direction: column;
+		padding: 8px 12px 8px 8px;
+		background: var(--theme-soft, var(--bg));
+		border-radius: 10px;
+		margin: 0 10px 10px 0;
+	}
+	.partner-hover {
+		opacity: .7;
+	}
+	.partner-logo {
+		width: 26px;
+		height: 26px;
+		border-radius: 7px;
+		margin-right: 8px;
+		flex-shrink: 0;
+	}
+	.partner-name {
+		font-size: 13px;
+		color: var(--text);
 	}
 
-	.qrcode .tip {
-		margin-top: 20rpx;
-	}
-
-	.desc {
-		margin-top: 30rpx;
-		display: block;
-	}
-
-	.code {
-		color: #e96900;
-		background-color: #f8f8f8;
-	}
-
-	button {
-		width: 100%;
-		margin-top: 40rpx;
-	}
-
-	.version {
-		height: 80rpx;
-		line-height: 80rpx;
+	/* 备案号 */
+	.beian-wrap {
+		padding: 24px 16px calc(16px + env(safe-area-inset-bottom));
+		display: flex;
 		justify-content: center;
-		color: #ccc;
 	}
-
-	.source {
-		margin-top: 30rpx;
-		flex-direction: column;
-	}
-
-	.source-list {
-		flex-direction: column;
-	}
-
-	.link {
-		color: #007AFF;
+	.beian-text {
+		font-size: 11px;
+		line-height: 1.6;
+		color: var(--secondary);
+		opacity: .7;
+		text-align: center;
 	}
 </style>

@@ -7,7 +7,6 @@
 					<i class="fas" :class="section.icon"></i>
 				</view>
 				<text class="hero-title">{{ section.titleKey ? $t(section.titleKey) : section.title }}</text>
-				<text class="hero-subtitle">{{ section.subtitleKey ? $t(section.subtitleKey) : section.subtitle }}</text>
 			</view>
 		</view>
 
@@ -20,6 +19,9 @@
 			</view>
 		</view>
 
+		<!-- 底部备案号：具体号码在 package.json 的 beian_number 配置 -->
+		<app-beian />
+
 	</view>
 </template>
 
@@ -27,8 +29,10 @@
 	import { t as $t } from '@/common/i18n.js'
 
 	import { SECTIONS, getFeaturesByIds } from '@/common/features.js'
+	import AppBeian from '@/components/app-beian/app-beian.vue'
 
 	export default {
+		components: { AppBeian },
 		data() {
 			return {
 				section: { title: '', subtitle: '', icon: '' },

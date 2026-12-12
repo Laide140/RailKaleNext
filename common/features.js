@@ -29,30 +29,33 @@ export const FEATURES = [
 export const SECTIONS = [
 	{
 		id: 'travel',
-		title: '出行服务',
+		title: '列车',
 		titleKey: 'section.travel',
-		subtitle: '查询列车车次、时刻表、实时位置与车组担当',
-		subtitleKey: 'section.travelDesc',
 		icon: 'fa-train',
 		features: ['train-query', 'timetable', 'train-locate', 'train-radar', 'emu-query'],
 	},
 	{
 		id: 'station',
-		title: '车站服务',
+		title: '车站',
 		titleKey: 'section.station',
-		subtitle: '车站信息、检票口查询及交通接驳指南',
-		subtitleKey: 'section.stationDesc',
 		icon: 'fa-building',
 		features: ['station-screen', 'ticket-gate', 'traffic-query', 'station-code', 'station-area', 'sale-time'],
 	},
 	{
+		id: 'map',
+		title: '地图',
+		titleKey: 'section.map',
+		icon: 'fa-map',
+		// 直接跳路网地图，不再走二级页面
+		directPath: 'rail-network-map',
+		features: ['rail-network-map'],
+	},
+	{
 		id: 'tools',
-		title: '实用工具',
+		title: '工具',
 		titleKey: 'section.tools',
-		subtitle: '路网地图、纪念车票与趣味辅助工具',
-		subtitleKey: 'section.toolsDesc',
 		icon: 'fa-comment-dots',
-		features: ['speed-test', 'route-planner', 'rail-network-map', 'souvenir-ticket', 'train-broadcast', 'big-data', 'operation-share'],
+		features: ['speed-test', 'route-planner', 'souvenir-ticket', 'train-broadcast', 'big-data', 'operation-share'],
 	},
 ]
 

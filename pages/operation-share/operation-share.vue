@@ -3,7 +3,6 @@
 
 		<view class="head">
 			<text class="head-title">{{ $t('travel.title') }}</text>
-			<text class="head-sub">{{ $t('travel.subtitle') }}</text>
 		</view>
 
 		<!-- RailLog 账户：未绑定则引导，已绑定则显示来源与同步状态 -->

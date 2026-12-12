@@ -228,6 +228,12 @@
                 "navigationBarBackgroundColor": "#ffffff",
                 "navigationBarTextStyle": "black"
             }
+        },
+        {
+            "path": "pages/about/about",
+            "style": {
+                "navigationBarTitleText": "关于"
+            }
         }
     ],
     "globalStyle": {
@@ -257,16 +263,16 @@
                 "text": "首页"
             },
             {
-                "pagePath": "pages/rail-network-map/rail-network-map",
-                "iconPath": "static/route.png",
-                "selectedIconPath": "static/route-active.png",
-                "text": "路网地图"
+                "pagePath": "pages/settings/settings",
+                "iconPath": "static/record.png",
+                "selectedIconPath": "static/record-active.png",
+                "text": "设置"
             },
             {
-                "pagePath": "pages/mine/mine",
+                "pagePath": "pages/about/about",
                 "iconPath": "static/logo.png",
                 "selectedIconPath": "static/logo-active.png",
-                "text": "我的"
+                "text": "关于"
             }
         ]
     }

@@ -14,7 +14,7 @@
 		<!-- Section 1: Settings -->
 		<view class="group">
 			<view class="row" @tap="goToPage('settings')">
-				<view class="row-left"><i class="fas fa-sliders-h row-icon" :style="{color: themeColor}"></i><text class="row-label">{{ $t('settings.title') }}</text></view>
+				<view class="row-left"><i class="fas fa-sliders-h row-icon"></i><text class="row-label">{{ $t('settings.title') }}</text></view>
 				<text class="row-value">{{ layoutName }}</text>
 				<text class="row-arrow">›</text>
 			</view>
@@ -23,11 +23,11 @@
 		<!-- Section 2: Tools -->
 		<view class="group">
 			<view class="row" @tap="goToPage('station-code')">
-				<view class="row-left"><i class="fas fa-search row-icon" :style="{color: themeColor}"></i><text class="row-label">{{ $t('mine.stationCode') }}</text></view>
+				<view class="row-left"><i class="fas fa-search row-icon"></i><text class="row-label">{{ $t('mine.stationCode') }}</text></view>
 				<text class="row-arrow">›</text>
 			</view>
 			<view class="row" @tap="goToPage('souvenir-ticket')">
-				<view class="row-left"><i class="fas fa-ticket-alt row-icon" style="color:#ff9500"></i><text class="row-label">{{ $t('mine.souvenirTicket') }}</text></view>
+				<view class="row-left"><i class="fas fa-ticket-alt row-icon"></i><text class="row-label">{{ $t('mine.souvenirTicket') }}</text></view>
 				<text class="row-arrow">›</text>
 			</view>
 		</view>
@@ -35,13 +35,13 @@
 		<!-- Section 3: Info -->
 		<view class="group">
 			<view class="row">
-				<view class="row-left"><i class="fas fa-database row-icon" style="color:#8e8e93"></i><text class="row-label">{{ $t('mine.dataSource') }}</text></view>
+				<view class="row-left"><i class="fas fa-database row-icon"></i><text class="row-label">{{ $t('mine.dataSource') }}</text></view>
 				<text class="row-value">{{ $t('mine.ownData') }}</text>
 			</view>
 			<!-- 合作伙伴：进入独立页面查看 -->
 			<view class="row" @tap="openPartners">
 				<view class="row-left">
-					<i class="fas fa-handshake row-icon" style="color:#8e8e93"></i>
+					<i class="fas fa-handshake row-icon"></i>
 					<text class="row-label">{{ $t('mine.partners') }}</text>
 				</view>
 				<view class="partner-preview">
@@ -52,7 +52,7 @@
 			</view>
 
 			<view class="row" @tap="showAbout">
-				<view class="row-left"><i class="fas fa-info-circle row-icon" :style="{color: themeColor}"></i><text class="row-label">{{ $t('mine.about') }}</text></view>
+				<view class="row-left"><i class="fas fa-info-circle row-icon"></i><text class="row-label">{{ $t('mine.about') }}</text></view>
 				<text class="row-arrow">›</text>
 			</view>
 		</view>
@@ -164,7 +164,7 @@
 	}
 	.row:last-child { border-bottom: none; }
 	.row-left { display: flex; align-items: center; gap: 12px; }
-	.row-icon { font-size: 18px; width: 24px; text-align: center; }
+	.row-icon { font-size: 18px; width: 24px; text-align: center; color: var(--theme-text); }
 	.row-label { font-size: 17px; color: var(--label); }
 	.row-value { font-size: 15px; color: var(--secondary); }
 	.row-arrow { font-size: 20px; color: var(--secondary); font-weight: 300; line-height: 1; }

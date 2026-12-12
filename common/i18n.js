@@ -144,10 +144,11 @@ export function updateNavigationTitles() {
 export function updateTabBarText() {
 	// #ifdef H5 || APP-PLUS
 	try {
+		// 2.0：首页 / 设置 / 关于
 		const items = [
 			{ index: 0, key: 'tabbar.home', icon: 'static/home.png', active: 'static/home-active.png' },
-			{ index: 1, key: 'feature.railNetworkMap', icon: 'static/route.png', active: 'static/route-active.png' },
-			{ index: 2, key: 'tabbar.mine', icon: 'static/logo.png', active: 'static/logo-active.png' }
+			{ index: 1, key: 'tabbar.settings', icon: 'static/record.png', active: 'static/record-active.png' },
+			{ index: 2, key: 'tabbar.about', icon: 'static/logo.png', active: 'static/logo-active.png' }
 		]
 		for (const it of items) {
 			uni.setTabBarItem({

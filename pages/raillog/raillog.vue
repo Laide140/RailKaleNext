@@ -1,14 +1,6 @@
 <template>
 	<view class="page" :style="themeStyle">
 
-		<!-- 盗号警示：大红框，固定在顶部，不可忽略 -->
-		<view class="danger-box">
-			<view class="danger-head">
-				<i class="fas fa-triangle-exclamation danger-icon"></i>
-				<text class="danger-title">{{ $t('raillog.dangerTitle') }}</text>
-			</view>
-			<text class="danger-text">{{ $t('raillog.dangerText') }}</text>
-		</view>
 
 		<!-- 已绑定：显示账户信息 -->
 		<view class="card" v-if="binding">
@@ -146,33 +138,6 @@
 		background: var(--bg);
 		padding: 16px;
 		box-sizing: border-box;
-	}
-
-	/* ===== 盗号警示：大红框 ===== */
-	.danger-box {
-		background: #FFF1F0;
-		border: 2px solid #E5484D;
-		border-radius: 14px;
-		padding: 14px 16px;
-		margin-bottom: 18px;
-	}
-	.danger-head {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		margin-bottom: 8px;
-	}
-	.danger-icon { font-size: 18px; color: #E5484D; }
-	.danger-title {
-		font-size: 16px;
-		font-weight: 700;
-		color: #C62B2F;
-	}
-	.danger-text {
-		display: block;
-		font-size: 13px;
-		line-height: 1.65;
-		color: #A82528;
 	}
 
 	/* ===== 卡片 ===== */

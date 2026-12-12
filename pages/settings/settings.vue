@@ -11,12 +11,6 @@
 					</view>
 					<text class="layout-label">{{ $t('settings.layoutCard') }}</text>
 				</view>
-				<view class="layout-option" :class="{ active: homeLayout === 'grid' }" @tap="setLayout('grid')">
-					<view class="layout-preview grid-preview">
-						<view class="mini-icon" v-for="i in 9" :key="i"></view>
-					</view>
-					<text class="layout-label">{{ $t('settings.layoutGrid') }}</text>
-				</view>
 				<view class="layout-option" :class="{ active: homeLayout === 'custom' }" @tap="setLayout('custom')">
 					<view class="layout-preview custom-preview">
 						<view class="mini-bigcard" v-for="i in 2" :key="i"></view>

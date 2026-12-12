@@ -52,16 +52,15 @@
 			<text class="quick-chip" v-for="t in recentTrains" :key="t" @click="goTrainDetail(t)">{{ t }}</text>
 		</view>
 
-		<!-- 模式一：分区卡片 -->
+		<!-- 模式一：分区卡片（2.0：仅图标 + 标题，无副标题/功能列表） -->
 		<template v-if="homeLayout === 'card'">
 			<view
 				class="section-card"
 				v-for="sec in sections"
 				:key="sec.id"
-				@click="goToSection(sec.id)"
+				@click="onSectionTap(sec)"
 			>
 				<view class="card-overlay">
-					<!-- 图标与标题同一行 -->
 					<view class="card-top">
 						<view class="card-icon">
 							<i class="fas" :class="sec.icon"></i>
@@ -69,9 +68,18 @@
 						<text class="card-title">{{ sec.titleKey ? $t(sec.titleKey) : sec.title }}</text>
 						<text class="card-arrow">›</text>
 					</view>
-					<text class="card-subtitle">{{ sec.subtitleKey ? $t(sec.subtitleKey) : sec.subtitle }}</text>
-					<view class="card-tags">
-						<text class="card-tag" v-for="fid in sec.features" :key="fid">{{ featureLabel(fid) }}</text>
+				</view>
+			</view>
+
+			<!-- 关于软件卡片 -->
+			<view class="section-card about-card" @click="goAbout">
+				<view class="card-overlay">
+					<view class="card-top">
+						<view class="card-icon">
+							<i class="fas fa-circle-info"></i>
+						</view>
+						<text class="card-title">{{ $t('home.aboutApp') }}</text>
+						<text class="card-arrow">›</text>
 					</view>
 				</view>
 			</view>
@@ -333,7 +341,7 @@
 			},
 			goToPage(path) {
 				const url = `/pages/${path}/${path}`
-				const tabBarPages = ['home', 'rail-network-map', 'mine']
+				const tabBarPages = ['home', 'settings', 'about']
 				if (tabBarPages.includes(path)) {
 					uni.switchTab({ url })
 				} else {
@@ -342,6 +350,18 @@
 			},
 			goToSection(id) {
 				uni.navigateTo({ url: `/pages/section-detail/section-detail?id=${id}` })
+			},
+			/** 2.0 卡片点击：有 directPath 的直接跳（地图 → 路网地图），否则进二级页 */
+			onSectionTap(sec) {
+				if (sec && sec.directPath) {
+					this.goToPage(sec.directPath)
+					return
+				}
+				this.goToSection(sec.id)
+			},
+			/** 关于软件 */
+			goAbout() {
+				uni.navigateTo({ url: '/pages/about/about' })
 			},
 			goToCustom(cardId) {
 				uni.navigateTo({ url: `/pages/section-detail/section-detail?id=custom-${cardId}` })
