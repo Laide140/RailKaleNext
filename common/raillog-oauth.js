@@ -76,7 +76,7 @@ export const OAUTH_SCOPE = 'profile'
  * client_secret 是服务端凭据，只配置在万花筒后端环境变量里，客户端绝不持有。
  */
 const DEFAULT_CLIENT_ID_APP = 'rk_66f26e934e7bb128'
-const DEFAULT_CLIENT_ID_H5 = 'rk_h5_3kU6ImP2xbE52n3j'
+const DEFAULT_CLIENT_ID_H5 = 'rk_64157f803a36e030'
 
 /** 当前平台的默认 client_id（App 与 H5 是两个独立注册的客户端） */
 function defaultClientId() {
