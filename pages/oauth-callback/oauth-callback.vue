@@ -30,7 +30,8 @@
 	/**
 	 * H5 端 OAuth 回调页
 	 *
-	 * RailLog 授权完成后回跳到 https://next.laide.net.cn/h5/#/oauth/callback?code=...
+	 * RailLog 登记的 redirect_uri 不含 #（https://next.laide.net.cn/h5/oauth/callback），
+	 * 由 nginx 把它 302 到 https://next.laide.net.cn/h5/#/oauth/callback?code=...
 	 * 这个页面接住 code，交给 completeAuth 完成换取与绑定，再跳回 RailLog 账户页。
 	 */
 	export default {

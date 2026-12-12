@@ -68,6 +68,7 @@
 </template>
 
 <script>
+	import pageAsComponent from '@/common/page-as-component.js'
 	import { t as $t } from '@/common/i18n.js'
 
 	import { getKey } from '@/common/keys.js'
@@ -156,7 +157,7 @@
 		return [lng + dLng, lat + dLat]
 	}
 
-	export default {
+	export default pageAsComponent({
 		data() {
 			return {
 				map: null,
@@ -870,7 +871,7 @@
 				return ''
 			}
 		}
-	}
+	})
 </script>
 
 <style lang="scss">

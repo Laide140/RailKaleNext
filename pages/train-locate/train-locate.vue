@@ -105,6 +105,7 @@
 </template>
 
 <script>
+	import pageAsComponent from '@/common/page-as-component.js'
 	import { t as $t } from '@/common/i18n.js'
 
 	import { getTrainLocate, getTrainSetOfTrain, todayStr } from '@/service/api.js'
@@ -112,7 +113,7 @@
 	import { getKey } from '@/common/keys.js'
 	import { getAmapStaticMap } from '@/service/api.js'
 
-	export default {
+	export default pageAsComponent({
 		data() {
 			return {
 				train: '',
@@ -454,7 +455,7 @@
 				if (this._pollTimer) { clearInterval(this._pollTimer); this._pollTimer = null }
 			}
 		}
-	}
+	})
 </script>
 
 <style lang="scss">

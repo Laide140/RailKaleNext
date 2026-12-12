@@ -83,13 +83,14 @@
 </template>
 
 <script>
+	import pageAsComponent from '@/common/page-as-component.js'
 	import { t as $t } from '@/common/i18n.js'
 
 	import { getKey } from '@/common/keys.js'
 	import { wgs84ToGcj02 } from '@/service/api.js'
 	import { getTravel, addGpsPoint } from '@/common/travel.js'
 
-	export default {
+	export default pageAsComponent({
 		data() {
 			return {
 				recording: false,
@@ -882,7 +883,7 @@
 				return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
 			}
 		}
-	}
+	})
 </script>
 
 <style lang="scss">

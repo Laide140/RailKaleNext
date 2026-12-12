@@ -285,6 +285,7 @@
 </template>
 
 <script>
+	import pageAsComponent from '@/common/page-as-component.js'
 	import { t as $t } from '@/common/i18n.js'
 	// 直接从来源模块导入：经 service/api.js 转出一层时，
 	// 页面分包里会拿到 undefined（模块初始化顺序问题）
@@ -297,7 +298,7 @@
 
 	const ARCHIVE_KEY = 'trafarch_archive_v1'
 
-	export default {
+	export default pageAsComponent({
 		components: { BikeScene, AppTimePicker },
 		data() {
 			return {
@@ -358,7 +359,6 @@
 			}
 		},
 		onLoad() {
-			uni.setNavigationBarTitle({ title: $t('feature.bigData') })
 			this.loadArchive()
 			// 先探测铁路板块是否可用：可用就停在铁路，不可用直接落到轨交
 			this.initTab()
@@ -675,7 +675,7 @@
 				else uni.showToast({ title: msg, icon: 'none' })
 			}
 		}
-	}
+	})
 </script>
 
 <style lang="scss">

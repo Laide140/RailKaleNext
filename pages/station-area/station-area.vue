@@ -67,6 +67,7 @@
 </template>
 
 <script>
+	import pageAsComponent from '@/common/page-as-component.js'
 	import { t as $t } from '@/common/i18n.js'
 
 	import { getStationArea } from '@/service/api.js'
@@ -74,7 +75,7 @@
 	// 车站布线图地址（维基图片库）
 	const LAYOUT_IMG_BASE = 'https://next.laide.net.cn/images/station_line_image_wikipedia/'
 
-	export default {
+	export default pageAsComponent({
 		data() {
 			return {
 				station: '',
@@ -166,7 +167,7 @@
 				})
 			}
 		}
-	}
+	})
 </script>
 
 <style lang="scss">

@@ -43,12 +43,13 @@
 </template>
 
 <script>
+	import pageAsComponent from '@/common/page-as-component.js'
 	import { t as $t } from '@/common/i18n.js'
 
 	import { getExit } from '@/service/api.js'
 	import { getName, resolveTelecode } from '@/common/station.js'
 
-	export default {
+	export default pageAsComponent({
 		data() {
 			return {
 				trainNum: '',
@@ -92,7 +93,7 @@
 				}
 			},
 }
-	}
+	})
 </script>
 
 <style lang="scss">

@@ -13,22 +13,22 @@ export const DEFAULT_SETTINGS = {
 	apiSource: 'next', // 'next'（新，推荐） | 'railgo'（RailGo API）
 	customCards: [], // [{ id, title, color, bgImage, features: ['train-query', ...] }]
 	keys: {}, // 接口密钥覆盖：{ amap: 'default' | '自定义值', ... }，'default' 表示官方默认
-	uiFont: 'default' // 'default'（系统字体）| 'genshin'（原神字体）
+	uiFont: 'default' // 'default'（系统字体）| 'wenhei'（汉仪文黑85W）
 }
 
 /**
  * 可选界面字体
  *
- * 原神字体有 6.9MB，打进包体会让 APK 凭空胖一大截，
+ * 汉仪文黑85W 有 6.9MB，打进包体会让 APK 凭空胖一大截，
  * 而大部分用户根本不会切换它 —— 所以改为首次切换时按需下载，并缓存到本地。
  *
  * 切换时若切回 default，把自定义族名移除，恢复系统字体。
  */
 export const UI_FONTS = {
 	default: { label: '系统默认', labelKey: 'uiFont.default', family: null },
-	genshin: {
-		label: '原神字体',
-		labelKey: 'uiFont.genshin',
+	wenhei: {
+		label: '汉仪文黑85W',
+		labelKey: 'uiFont.wenhei',
 		family: 'RailKaleTheme',
 		// 远程字体地址（不随包分发）
 		remote: 'https://res.laide.net.cn/resources/RKUpdate/fonts/GeshinFont.ttf',
@@ -37,7 +37,7 @@ export const UI_FONTS = {
 		// 预览图：预渲染「Aa 铁路万花筒」，不依赖字体加载
 		// 设置页用 CSS background-image 引用，相对路径按文档基址解析，
 		// 子路径部署（/h5/）下同样能取到
-		preview: 'static/font/ui-font-genshin.png'
+		preview: 'static/font/ui-font-wenhei.png'
 	}
 }
 
@@ -50,6 +50,8 @@ export function loadSettings() {
 		const raw = uni.getStorageSync(SETTINGS_KEY)
 		if (raw) saved = typeof raw === 'string' ? JSON.parse(raw) : raw
 	} catch (e) {}
+	// 兼容旧值：字体 key 由 'genshin' 更名为 'wenhei'
+	if (saved && saved.uiFont === 'genshin') saved.uiFont = 'wenhei'
 	return { ...DEFAULT_SETTINGS, ...saved }
 }
 

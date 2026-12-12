@@ -65,6 +65,7 @@
 </template>
 
 <script>
+	import pageAsComponent from '@/common/page-as-component.js'
 	import { t as $t } from '@/common/i18n.js'
 
 	import { getTrainBroadcastUrl, getBaiduTtsUrl } from '@/service/api.js'
@@ -76,7 +77,7 @@
 		{ label: '十八号线', text: '本次列车终点站为，万顷沙。下一站，番禺广场。' },
 	]
 
-	export default {
+	export default pageAsComponent({
 		components: { SlideTabs },
 		computed: {
 			sourceItems() {
@@ -206,7 +207,7 @@
 				}
 			}
 		}
-	}
+	})
 </script>
 
 <style lang="scss">

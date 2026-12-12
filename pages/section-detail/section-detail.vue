@@ -1,26 +1,44 @@
 <template>
 	<view class="detail" :style="themeStyle">
 
-		<view class="hero">
-			<view class="hero-overlay">
-				<view class="hero-icon">
-					<i class="fas" :class="section.icon"></i>
-				</view>
-				<text class="hero-title">{{ section.titleKey ? $t(section.titleKey) : section.title }}</text>
+		<!-- 左上角返回箭头：悬浮在功能页之上（自定义导航栏，需避让状态栏） -->
+		<view class="back-wrap" :style="{ top: (statusBarHeight + 8) + 'px' }">
+			<view class="back-btn" hover-class="back-hover" @tap="goBack">
+				<i class="fas fa-chevron-left"></i>
+			</view>
+			<text class="back-title">{{ section.titleKey ? $t(section.titleKey) : section.title }}</text>
+		</view>
+
+		<!-- 内容区：整个页面就是这个功能本身（动态组件渲染） -->
+		<view class="content" :style="{ bottom: (floatingHeight + 20) + 'px', top: (statusBarHeight + 56) + 'px' }">
+			<view class="feature-host">
+				<component
+					:is="currentComp"
+					:key="current.path"
+					:page-options="pageOptions"
+				/>
 			</view>
 		</view>
 
-		<view class="grid">
-			<view class="grid-item" v-for="(item, i) in features" :key="i" @click="goToPage(item.path)">
-				<view class="grid-icon">
-					<i class="fas grid-icon-text" :class="item.icon"></i>
+		<!-- 悬浮切换条：矩形区域，图标 + 功能名 -->
+		<view class="floatbar">
+			<scroll-view class="floatbar-scroll" scroll-x :show-scrollbar="false">
+				<view class="floatbar-inner">
+					<view
+						class="fb-item"
+						:class="{ active: i === activeIndex }"
+						v-for="(item, i) in features"
+						:key="item.path"
+						@tap="switchTo(i)"
+					>
+						<view class="fb-icon">
+							<i class="fas" :class="item.icon"></i>
+						</view>
+						<text class="fb-label">{{ featureLabel(item) }}</text>
+					</view>
 				</view>
-				<text class="grid-label">{{ item.labelKey ? $t(item.labelKey) : item.label }}</text>
-			</view>
+			</scroll-view>
 		</view>
-
-		<!-- 底部备案号：具体号码在 package.json 的 beian_number 配置 -->
-		<app-beian />
 
 	</view>
 </template>
@@ -29,23 +47,70 @@
 	import { t as $t } from '@/common/i18n.js'
 
 	import { SECTIONS, getFeaturesByIds } from '@/common/features.js'
-	import AppBeian from '@/components/app-beian/app-beian.vue'
+
+	// 功能页当作组件注册（页面文件已用 pageAsComponent 包装）
+	import TrainQuery from '@/pages/train-query/train-query.vue'
+	import Timetable from '@/pages/timetable/timetable.vue'
+	import TrainLocate from '@/pages/train-locate/train-locate.vue'
+	import TrainRadar from '@/pages/train-radar/train-radar.vue'
+	import EmuQuery from '@/pages/emu-query/emu-query.vue'
+	import StationScreen from '@/pages/station-screen/station-screen.vue'
+	import TicketGate from '@/pages/ticket-gate/ticket-gate.vue'
+	import TrafficQuery from '@/pages/traffic-query/traffic-query.vue'
+	import StationCode from '@/pages/station-code/station-code.vue'
+	import StationArea from '@/pages/station-area/station-area.vue'
+	import SaleTime from '@/pages/sale-time/sale-time.vue'
+	import SpeedTest from '@/pages/speed-test/speed-test.vue'
+	import RoutePlanner from '@/pages/route-planner/route-planner.vue'
+	import SouvenirTicket from '@/pages/souvenir-ticket/souvenir-ticket.vue'
+	import TrainBroadcast from '@/pages/train-broadcast/train-broadcast.vue'
+	import BigData from '@/pages/big-data/big-data.vue'
+	import OperationShare from '@/pages/operation-share/operation-share.vue'
+
+	const COMPONENTS = {
+		'train-query': TrainQuery,
+		'timetable': Timetable,
+		'train-locate': TrainLocate,
+		'train-radar': TrainRadar,
+		'emu-query': EmuQuery,
+		'station-screen': StationScreen,
+		'ticket-gate': TicketGate,
+		'traffic-query': TrafficQuery,
+		'station-code': StationCode,
+		'station-area': StationArea,
+		'sale-time': SaleTime,
+		'speed-test': SpeedTest,
+		'route-planner': RoutePlanner,
+		'souvenir-ticket': SouvenirTicket,
+		'train-broadcast': TrainBroadcast,
+		'big-data': BigData,
+		'operation-share': OperationShare,
+	}
 
 	export default {
-		components: { AppBeian },
+		components: COMPONENTS,
 		data() {
 			return {
 				section: { title: '', subtitle: '', icon: '' },
 				features: [],
+				activeIndex: 0,
+				floatingHeight: 78,
+				pageOptions: {},
+				statusBarHeight: 0
 			}
 		},
 		computed: {
-			customCards() { return this.$store.state.settings.customCards }
+			customCards() { return this.$store.state.settings.customCards },
+			current() {
+				return this.features[this.activeIndex] || { path: '', icon: 'fa-question', label: '' }
+			},
+			currentComp() {
+				return COMPONENTS[this.current.path] || null
+			}
 		},
 		onLoad(options) {
 			const id = options.id || 'travel'
 			if (id.indexOf('custom-') === 0) {
-				// 自定义卡片
 				const cardId = id.substring(7)
 				const card = this.customCards.find(c => c.id === cardId)
 				if (card) {
@@ -59,7 +124,6 @@
 			} else {
 				const sec = SECTIONS.find(s => s.id === id)
 				if (sec) {
-					// 一并带上 i18n key，否则标题不会跟着语言切换
 					this.section = {
 						title: sec.title,
 						titleKey: sec.titleKey,
@@ -70,17 +134,39 @@
 					this.features = getFeaturesByIds(sec.features)
 				}
 			}
+
+			// 支持从外部指定初始功能（?id=travel&f=timetable）
+			if (options.f) {
+				const i = this.features.findIndex(x => x.path === options.f)
+				if (i >= 0) this.activeIndex = i
+			}
+
+			// 自定义导航栏：取状态栏高度做避让
+			try {
+				const si = uni.getSystemInfoSync()
+				this.statusBarHeight = si.statusBarHeight || 0
+			} catch (e) {}
+
 			const navTitle = this.section.titleKey ? $t(this.section.titleKey) : (this.section.title || $t('common.features'))
 			uni.setNavigationBarTitle({ title: navTitle })
 		},
 		methods: {
-			goToPage(path) {
-				const tabBarPages = ['home', 'rail-network-map', 'mine']
-				const url = `/pages/${path}/${path}`
-				if (tabBarPages.includes(path)) {
-					uni.switchTab({ url })
+			featureLabel(item) {
+				if (!item) return ''
+				return item.labelKey ? $t(item.labelKey) : (item.label || '')
+			},
+			switchTo(i) {
+				if (i === this.activeIndex) return
+				this.activeIndex = i
+				this.pageOptions = {}
+			},
+			/** 返回上一页；没有历史时回首页 */
+			goBack() {
+				const pages = getCurrentPages()
+				if (pages && pages.length > 1) {
+					uni.navigateBack({ delta: 1 })
 				} else {
-					uni.navigateTo({ url })
+					uni.switchTab({ url: '/pages/home/home' })
 				}
 			}
 		}
@@ -91,98 +177,135 @@
 	.detail {
 		min-height: 100vh;
 		background: var(--bg);
-		padding-bottom: 40px;
-	}
-
-	/* ===== Hero Banner ===== */
-	/* 分区头图：主题色填充（不再使用图片背景） */
-	.hero {
 		position: relative;
-		background: var(--theme);
-		border-radius: 16px;
+	}
+
+	/* ===== 左上角返回 ===== */
+	.back-wrap {
+		position: fixed;
+		left: 8px;
+		z-index: 120;
+		display: flex;
+		align-items: center;
+	}
+
+	.back-btn {
+		width: 36px;
+		height: 36px;
+		border-radius: 50%;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		background: rgba(255, 255, 255, 0.92);
+		box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+		backdrop-filter: blur(8px);
+		i {
+			font-size: 15px;
+			color: #333;
+		}
+	}
+
+	.back-hover {
+		background: rgba(240, 240, 240, 0.95);
+		transform: scale(0.94);
+	}
+
+	.back-title {
+		margin-left: 8px;
+		padding: 5px 12px;
+		border-radius: 999px;
+		font-size: 13px;
+		font-weight: 600;
+		color: #333;
+		background: rgba(255, 255, 255, 0.92);
+		box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+		backdrop-filter: blur(8px);
+	}
+
+	/* ===== 内容区：铺满，底部留出悬浮条空间 ===== */
+	.content {
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 98px;
 		overflow: hidden;
-		min-height: 150px;
-		margin-bottom: 20px;
 	}
 
-	.hero-overlay {
-		display: flex;
-		flex-direction: column;
-		justify-content: flex-end;
-		padding: 22px 20px 24px;
+	.feature-host {
+		width: 100%;
+		height: 100%;
+		overflow-y: auto;
+		-webkit-overflow-scrolling: touch;
 	}
 
-	/* 头图图标：半透明白底 + 白色图标，落在主题色上 */
-	.hero-icon {
-		width: 44px;
-		height: 44px;
-		border-radius: 12px;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		margin-bottom: 12px;
-		background: rgba(255, 255, 255, 0.22);
-		i { font-size: 22px; color: #fff; }
-	}
-
-	.hero-title {
-		font-size: 26px;
-		font-weight: 700;
-		color: #fff;
-		margin-bottom: 4px;
-		text-shadow: 0 1px 4px rgba(0,0,0,0.3);
-	}
-
-	.hero-subtitle {
-		font-size: 14px;
-		color: rgba(255,255,255,0.85);
-		font-weight: 400;
-	}
-
-	/* ===== Feature Grid ===== */
-	.grid {
-		display: flex;
-		flex-wrap: wrap;
+	/* ===== 悬浮切换条 ===== */
+	.floatbar {
+		position: fixed;
+		left: 12px;
+		right: 12px;
+		bottom: 12px;
 		background: var(--card);
-		border-radius: 14px;
-		padding: 8px 0;
-		margin: 0 16px;
-		box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+		border-radius: 18px;
+		box-shadow: 0 6px 24px rgba(0, 0, 0, 0.14);
+		z-index: 100;
+		overflow: hidden;
 	}
 
-	.grid-item {
-		width: 25%;
+	.floatbar-scroll {
+		white-space: nowrap;
+	}
+
+	.floatbar-inner {
+		display: inline-flex;
+		align-items: center;
+		padding: 8px 10px;
+	}
+
+	.fb-item {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		padding: 18px 0;
+		justify-content: center;
+		min-width: 62px;
+		padding: 6px 8px;
+		border-radius: 12px;
+		transition: background 0.18s;
 	}
 
-	/* 功能图标：主题色实底 + 白色图标（原先靠内联 item.color 上色，
-	 * 该字段已随 features.js 移除，导致图标变透明不可见） */
-	.grid-icon {
-		width: 40px;
-		height: 40px;
-		border-radius: 11px;
+	.fb-item.active {
+		background: var(--theme-soft);
+	}
+
+	.fb-icon {
+		width: 26px;
+		height: 26px;
+		border-radius: 8px;
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		margin-bottom: 8px;
+		margin-bottom: 4px;
+		transition: background 0.18s;
+		i {
+			font-size: 14px;
+			color: var(--secondary);
+			transition: color 0.18s;
+		}
+	}
+
+	.fb-item.active .fb-icon {
 		background: var(--theme);
-		transition: transform 0.2s;
+		i { color: #fff; }
 	}
 
-	.grid-item:active .grid-icon {
-		transform: scale(0.88);
-	}
-
-	.grid-icon-text { font-size: 20px; color: #fff; }
-
-	.grid-label {
-		font-size: 12px;
-		color: var(--label);
-		font-weight: 500;
+	.fb-label {
+		font-size: 11px;
+		color: var(--secondary);
+		line-height: 1.2;
 		text-align: center;
 	}
 
+	.fb-item.active .fb-label {
+		color: var(--theme);
+		font-weight: 600;
+	}
 </style>

@@ -42,12 +42,13 @@
 </template>
 
 <script>
+	import pageAsComponent from '@/common/page-as-component.js'
 	import { t as $t } from '@/common/i18n.js'
 
 	import { getStationCode, getStationInfo } from '@/service/api.js'
 	import SlideTabs from '@/components/slide-tabs/slide-tabs.vue'
 
-	export default {
+	export default pageAsComponent({
 		components: { SlideTabs },
 		data() {
 			return { station: '', loading: false, result: null, error: '', activeTab: 0 }
@@ -116,7 +117,7 @@
 				return getStationInfo(code)
 			}
 		}
-	}
+	})
 </script>
 
 <style lang="scss">

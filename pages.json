@@ -142,7 +142,8 @@
         {
             "path": "pages/section-detail/section-detail",
             "style": {
-                "navigationBarTitleText": "功能"
+                "navigationStyle": "custom",
+                "navigationBarTitleText": ""
             }
         },
         {

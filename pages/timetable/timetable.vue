@@ -66,6 +66,7 @@
 </template>
 
 <script>
+	import pageAsComponent from '@/common/page-as-component.js'
 	import { t as $t } from '@/common/i18n.js'
 
 	import { getTrainTimeTable } from '@/service/api.js'
@@ -89,7 +90,7 @@
 		return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 	}
 
-	export default {
+	export default pageAsComponent({
 		data() {
 			return {
 				train: '',
@@ -192,7 +193,6 @@
 					if (res.code === 0 && res.data) {
 						this.trainInfo = res.data
 						this.stops = res.data.stops || []
-						uni.setNavigationBarTitle({ title: $t('train.timetableOf', { train: this.train }) })
 						// 跨天车次：同一车次号每天发一班，需先确认用户要哪一天发的
 						this.askDepartDate(res.data)
 					} else {
@@ -207,7 +207,7 @@
 				}
 			}
 		}
-	}
+	})
 </script>
 
 <style lang="scss">

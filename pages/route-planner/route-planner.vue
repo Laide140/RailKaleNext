@@ -150,11 +150,12 @@
 </template>
 
 <script>
+	import pageAsComponent from '@/common/page-as-component.js'
 	import { t as $t } from '@/common/i18n.js'
 
 	import { getStationRoute, resolveTimetable, getAmapStaticMap, currentSource } from '@/service/api.js'
 
-	export default {
+	export default pageAsComponent({
 		data() {
 			return {
 				from: '',
@@ -256,7 +257,7 @@
 				}
 			}
 		}
-	}
+	})
 </script>
 
 <style lang="scss">

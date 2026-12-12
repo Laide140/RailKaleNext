@@ -72,6 +72,7 @@
 </template>
 
 <script>
+	import pageAsComponent from '@/common/page-as-component.js'
 	import { t as $t } from '@/common/i18n.js'
 
 	import { getStationSaleTimeInfo, formatSaleTime, bureauName } from '@/service/api.js'
@@ -79,7 +80,7 @@
 	const CACHE_KEY = 'station_sale_time_v1'
 	const CACHE_TTL = 7 * 24 * 3600 * 1000   // 开售时间变动不频繁，缓存一周
 
-	export default {
+	export default pageAsComponent({
 		data() {
 			return {
 				list: [],
@@ -167,7 +168,7 @@
 				this.keyword = ''
 			}
 		}
-	}
+	})
 </script>
 
 <style lang="scss">

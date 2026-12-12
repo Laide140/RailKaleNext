@@ -201,6 +201,7 @@
 </template>
 
 <script>
+	import pageAsComponent from '@/common/page-as-component.js'
 	import { t as $t } from '@/common/i18n.js'
 
 	import { getLuckyTrain, currentSource, getTrainTimeTable, getExit, getSeatPrices } from '@/service/api.js'
@@ -235,7 +236,7 @@
 		return String(name || '').replace(/[\s座卧]$/g, '').trim()
 	}
 
-	export default {
+	export default pageAsComponent({
 		computed: {
 			/**
 			 * 预览框：用 padding-bottom 百分比撑出与画布完全一致的宽高比。
@@ -1089,7 +1090,7 @@
 				if (res.confirm) uni.openSetting({})
 			}
 		}
-	}
+	})
 </script>
 
 <style lang="scss">

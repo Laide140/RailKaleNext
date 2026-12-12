@@ -43,11 +43,12 @@
 </template>
 
 <script>
+	import pageAsComponent from '@/common/page-as-component.js'
 	import { t as $t } from '@/common/i18n.js'
 
 	import { getStationCode, parseStationCode } from '@/service/api.js'
 
-	export default {
+	export default pageAsComponent({
 		data() {
 			return {
 				keyword: '',
@@ -100,7 +101,7 @@
 				}
 			}
 		}
-	}
+	})
 </script>
 
 <style lang="scss">

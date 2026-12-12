@@ -136,7 +136,7 @@
 					:class="{ active: uiFont === k }"
 					@tap="setUiFont(k)"
 				>
-					<!-- 原神字体：用预生成图片，避免这行预览受全局字体影响。
+					<!-- 汉仪文黑85W：用预生成图片，避免这行预览受全局字体影响。
 					     刻意不用 <image>：它的 src 会按「当前页面路由」解析，
 					     在 pages/settings/ 下会拼成 .../pages/settings/static/... 而 404。
 					     这里直接用 CSS 背景图，按站点基址解析，子路径部署也正确。 -->
@@ -342,7 +342,7 @@
 				iconId: getCurrentIconId(),
 				railBinding: null,
 				localeChoice: '',   // '' = 跟随系统
-				fontLoading: false, // 原神字体按需下载中
+				fontLoading: false, // 汉仪文黑85W 按需下载中
 				fontProgress: 0,    // 下载进度 0-100
 				fontTotal: 0,       // 字体总字节数
 				localeTick: 0,      // 变更后触发重渲染
@@ -372,7 +372,7 @@
 			 *
 			 * 预览文字必须「稳定」地展示各自字体：不能继承全局 --font，
 			 * 否则切换后两个卡片的示例都变了，失去对比意义。
-			 *  - 原神字体：用预生成图片（只含这 7 个字，体积小、必定正确）
+			 *  - 汉仪文黑85W：用预生成图片（只含这 7 个字，体积小、必定正确）
 			 *  - 系统字体：写死系统字体栈，不随主题变量变化
 			 */
 			uiFontOptions() {

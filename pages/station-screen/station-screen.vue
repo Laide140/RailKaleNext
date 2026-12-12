@@ -44,12 +44,13 @@
 </template>
 
 <script>
+	import pageAsComponent from '@/common/page-as-component.js'
 	import { t as $t } from '@/common/i18n.js'
 
 	import { getStationBigScreen } from '@/service/api.js'
 	import { resolveTelecode } from '@/common/station.js'
 
-	export default {
+	export default pageAsComponent({
 		data() {
 			return {
 				stationCode: '',
@@ -81,9 +82,6 @@
 					const res = await getStationBigScreen(telecode)
 					if (res.success && res.data) {
 						this.list = res.data
-						if (name) {
-							uni.setNavigationBarTitle({ title: name + ' 车站大屏' })
-						}
 					} else {
 						this.list = []
 						this.toast(res.msg || $t('msg.queryFailed'))
@@ -96,7 +94,7 @@
 				}
 			}
 		}
-	}
+	})
 </script>
 
 <style lang="scss">

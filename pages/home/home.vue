@@ -68,19 +68,7 @@
 						<text class="card-title">{{ sec.titleKey ? $t(sec.titleKey) : sec.title }}</text>
 						<text class="card-arrow">›</text>
 					</view>
-				</view>
-			</view>
-
-			<!-- 关于软件卡片 -->
-			<view class="section-card about-card" @click="goAbout">
-				<view class="card-overlay">
-					<view class="card-top">
-						<view class="card-icon">
-							<i class="fas fa-circle-info"></i>
-						</view>
-						<text class="card-title">{{ $t('home.aboutApp') }}</text>
-						<text class="card-arrow">›</text>
-					</view>
+					<text class="card-subtitle">{{ sec.subtitleKey ? $t(sec.subtitleKey) : sec.subtitle }}</text>
 				</view>
 			</view>
 		</template>
@@ -358,10 +346,6 @@
 					return
 				}
 				this.goToSection(sec.id)
-			},
-			/** 关于软件 */
-			goAbout() {
-				uni.navigateTo({ url: '/pages/about/about' })
 			},
 			goToCustom(cardId) {
 				uni.navigateTo({ url: `/pages/section-detail/section-detail?id=custom-${cardId}` })

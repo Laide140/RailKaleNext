@@ -217,6 +217,7 @@
 </template>
 
 <script>
+	import pageAsComponent from '@/common/page-as-component.js'
 	import { t as $t } from '@/common/i18n.js'
 
 	import TravelCard from '@/components/travel-card/travel-card.vue'
@@ -225,7 +226,7 @@
 	import { parseImport, tripKey } from '@/common/travel-import.js'
 	import { getTrains, getTrainInfoByDate, carModelOf, todayStr } from '@/service/api.js'
 
-	export default {
+	export default pageAsComponent({
 		components: { TravelCard },
 		data() {
 			return {
@@ -833,7 +834,7 @@
 				}
 			}
 		}
-	}
+	})
 </script>
 
 <style lang="scss">

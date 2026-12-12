@@ -48,7 +48,7 @@ export const RK_SCHEME = 'railkale'
  * 两者在 RailLog 侧是两个独立的 client，各自精确注册。
  */
 export const REDIRECT_URI_APP = 'railkale://oauth/callback'
-export const REDIRECT_URI_H5 = 'https://next.laide.net.cn/h5/#/oauth/callback'
+export const REDIRECT_URI_H5 = 'https://next.laide.net.cn/h5/oauth/callback'
 
 /** 当前平台应使用的回调地址 */
 export function getRedirectUri() {
