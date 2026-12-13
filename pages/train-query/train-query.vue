@@ -25,14 +25,6 @@
 			</view>
 		</view>
 
-		<!-- 历史/快捷选择 -->
-		<view class="quick-stations" v-if="!searched">
-			<view class="section-title">{{ $t('train.recentStations') }}</view>
-			<view class="station-tags">
-				<view class="tag" v-for="(s, i) in quickStations" :key="i" @tap="fillStation(s)">{{ s }}</view>
-			</view>
-		</view>
-
 		<!-- 查询结果 -->
 		<view class="result-section" v-if="searched">
 			<view class="result-header">
@@ -160,7 +152,6 @@
 				expandedTrain: '',  // 当前展开时刻表的车次号
 				detailStops: [],    // 展开车次的经停站
 				detailLoading: false,
-				quickStations: ['北京南', '上海虹桥', '广州南', '深圳北', '杭州东', '成都东', '武汉', '南京南']
 			}
 		},
 		onLoad() {
@@ -176,16 +167,6 @@
 			async pickDate() {
 				const v = await this.datePick({ value: this.date, title: $t('travel.rideDate') })
 				if (v) this.date = v
-			},
-			fillStation(name) {
-				if (!this.from) {
-					this.from = name
-				} else if (!this.to) {
-					this.to = name
-				} else {
-					this.from = name
-					this.to = ''
-				}
 			},
 			async searchTrains() {
 				if (!this.from.trim()) {
@@ -337,8 +318,6 @@
 .search-btn:active { opacity: 0.8; }
 
 .section-title { font-size: 13px; font-weight: 600; color: #8e8e93; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 10px; padding-left: 4px; }
-.station-tags { display: flex; flex-wrap: wrap; gap: 8px; }
-.tag { padding: 8px 16px; background: rgba(255,255,255,0.8); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-radius: 20px; font-size: 14px; color: #1c1c1e; font-weight: 500; box-shadow: 0 1px 3px rgba(0,0,0,0.04); border: 0.5px solid rgba(60,60,67,0.06); }
 .tag:active { background: rgba(255,255,255,0.5); }
 
 .result-section { margin-top: 8px; }

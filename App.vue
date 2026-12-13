@@ -1,5 +1,5 @@
 <script>
-	import { applyTheme, applyUiFont } from '@/common/settings.js'
+	import { applyTheme } from '@/common/settings.js'
 	import { updateNavigationTitles, updateTabBarText } from '@/common/i18n.js'
 	// #ifdef APP-PLUS
 	import { syncCurrentIcon } from '@/common/app-icon.js'
@@ -132,7 +132,7 @@
 
 	export default {
 		onLaunch: function() {
-			console.log('铁路万花筒 App Launch');
+			console.log('RailKale App Launch');
 			// 语言切换后刷新导航栏标题
 			try {
 				uni.$on('locale-changed', () => {
@@ -150,10 +150,6 @@
 				const u = currentLaunchUrl()
 				if (u) tryCompleteOAuth(u)
 			}, 600)
-			// 应用持久化的界面字体（刷新后保持选择）
-			if (this.$store && this.$store.state.settings) {
-				applyUiFont(this.$store.state.settings.uiFont || 'default')
-			}
 			// #ifdef APP-PLUS
 			// 校准本地记录的当前图标（以系统实际启用状态为准）。
 			// 注意：这里绝不能禁用主 Activity —— 它是所有 alias 的宿主

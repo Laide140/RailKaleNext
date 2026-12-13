@@ -47,11 +47,6 @@
 
 		<!-- 点空白处收起候选 -->
 		<view class="suggest-mask" v-if="showSuggest && suggestions.length" @tap="hideSuggest"></view>
-		<view class="quick-trains" v-if="recentTrains.length">
-			<text class="quick-label">{{ $t('home.recent') }}</text>
-			<text class="quick-chip" v-for="t in recentTrains" :key="t" @click="goTrainDetail(t)">{{ t }}</text>
-		</view>
-
 		<!-- 模式一：分区卡片（2.0：仅图标 + 标题，无副标题/功能列表） -->
 		<template v-if="homeLayout === 'card'">
 			<view
@@ -148,18 +143,7 @@
 		},
 		computed: {
 			homeLayout() { return this.$store.state.settings.homeLayout },
-			customCards() { return this.$store.state.settings.customCards },
-			// 最近查询过的车次（来自 Vuex 搜索历史）
-			recentTrains() {
-				const list = this.$store.state.searchHistory || []
-				const seen = []
-				for (const item of list) {
-					const no = typeof item === 'string' ? item : (item && (item.train || item.trainNo))
-					if (no && seen.indexOf(no) < 0) seen.push(no)
-					if (seen.length >= 6) break
-				}
-				return seen
-			}
+			customCards() { return this.$store.state.settings.customCards }
 		},
 		methods: {
 			noop() {},
@@ -423,15 +407,6 @@
 		border-radius: 10px;
 		padding: 8px 16px;
 		line-height: 1.2;
-	}
-	.quick-trains { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
-	.quick-label { font-size: 12px; color: var(--secondary); }
-	.quick-chip {
-		font-size: 13px; font-weight: 600;
-		color: var(--theme-text);
-		background: var(--theme-fill);
-		border-radius: 20px;
-		padding: 3px 12px;
 	}
 
 	/* ===== Section Card ===== */

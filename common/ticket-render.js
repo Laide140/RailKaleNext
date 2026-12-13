@@ -526,7 +526,7 @@ export function renderTicket(ctx, bgImage, f, scale) {
 	y += 20
 	ctx.font = `24px ${SERIF}`
 	ctx.textAlign = 'center'
-	const l3 = lines.line3 || { title: '纪念车票 仅供纪念', sub: '感谢使用铁路万花筒（next.laide.net.cn）' }
+	const l3 = lines.line3 || { title: '纪念车票 仅供纪念', sub: '感谢使用 RailKale（next.laide.net.cn）' }
 	ctx.fillText(l3.title, 300 + a, y + d)
 	y += 30
 	ctx.fillText(l3.sub, 300 + a, y + d)

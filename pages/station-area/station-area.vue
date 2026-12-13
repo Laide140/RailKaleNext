@@ -16,14 +16,6 @@
 			</button>
 		</view>
 
-		<!-- 常用车站快捷入口 -->
-		<view class="quick-section" v-if="!searched">
-			<view class="section-title">{{ $t('train.recentStations') }}</view>
-			<view class="station-tags">
-				<view class="tag" v-for="(s, i) in quickStations" :key="i" @tap="fillStation(s)">{{ s }}</view>
-			</view>
-		</view>
-
 		<!-- 结果 -->
 		<view class="result-section" v-if="searched">
 			<view class="result-card" v-if="info">
@@ -83,7 +75,6 @@
 				searched: false,
 				info: null,
 				layoutImg: '',        // 布线图地址（404 时清空，不显示）
-				quickStations: ['广州南', '北京南', '上海虹桥', '深圳北', '杭州东', '成都东', '武汉', '南京南']
 			}
 		},
 		computed: {
@@ -105,10 +96,6 @@
 					this.info = null
 					this.layoutImg = ''
 				}
-			},
-			fillStation(name) {
-				this.station = name
-				this.search()
 			},
 			async search() {
 				const val = this.station.trim()
@@ -233,20 +220,6 @@
 		margin-bottom: 10px;
 		padding-left: 4px;
 	}
-	.station-tags { display: flex; flex-wrap: wrap; gap: 8px; }
-	.tag {
-		padding: 8px 16px;
-		background: rgba(255,255,255,0.8);
-		backdrop-filter: blur(20px);
-		-webkit-backdrop-filter: blur(20px);
-		border-radius: 20px;
-		font-size: 14px;
-		color: #1c1c1e;
-		font-weight: 500;
-		box-shadow: 0 1px 3px rgba(0,0,0,0.04);
-		border: 0.5px solid rgba(60,60,67,0.06);
-	}
-	.tag:active { background: rgba(255,255,255,0.5); }
 
 	/* ===== Result ===== */
 	.result-section { margin-top: 8px; }

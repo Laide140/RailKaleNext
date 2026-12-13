@@ -10,7 +10,23 @@
  */
 
 // 货运站表放在 static/data 下按需加载：7 千多条，直接 import 会给主包塞 700KB
-const DATA_URL = '/static/data/freight-stations.json'
+//
+// 注意：不能写死成 '/static/...'。H5 按子路径部署（如 /h5/）时，
+// 绝对路径会指向站点根导致 404；这里按当前文档基址解析。
+const DATA_PATH = 'static/data/freight-stations.json'
+function dataUrl() {
+	try {
+		// #ifdef H5
+		return new URL(DATA_PATH, document.baseURI).href
+		// #endif
+		// #ifndef H5
+		return '/' + DATA_PATH
+		// #endif
+	} catch (e) {
+		return '/' + DATA_PATH
+	}
+}
+const DATA_URL = dataUrl()
 
 // 列定义（紧凑数组，顺序与 JSON 内一致）
 export const FREIGHT_COL = {

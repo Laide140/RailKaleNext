@@ -125,50 +125,6 @@
 			</view>
 		</view>
 
-		<!-- 界面字体 -->
-		<view class="group">
-			<text class="group-title">{{ $t('settings.uiFont') }}</text>
-			<view class="font-options">
-				<view
-					v-for="(f, k) in uiFontOptions"
-					:key="k"
-					class="font-option"
-					:class="{ active: uiFont === k }"
-					@tap="setUiFont(k)"
-				>
-					<!-- 汉仪文黑85W：用预生成图片，避免这行预览受全局字体影响。
-					     刻意不用 <image>：它的 src 会按「当前页面路由」解析，
-					     在 pages/settings/ 下会拼成 .../pages/settings/static/... 而 404。
-					     这里直接用 CSS 背景图，按站点基址解析，子路径部署也正确。 -->
-					<view
-						v-if="f.preview"
-						class="font-sample-img"
-						:style="{ backgroundImage: 'url(' + f.preview + ')' }"
-					></view>
-					<!-- 系统字体：固定字体栈，同样不跟随 --font -->
-					<text v-else class="font-sample" :style="{ fontFamily: f.sampleFamily }">Aa 铁路万花筒</text>
-					<text class="font-name">{{ f.labelKey ? $t(f.labelKey) : f.label }}</text>
-				</view>
-			</view>
-			<!-- 下载进度：字体 6.9MB，必须让用户看到真实进度 -->
-			<view class="font-progress" v-if="fontLoading">
-				<view class="fp-row">
-					<text class="fp-label">{{ $t('msg.fontDownloading') }}</text>
-					<text class="fp-pct">{{ fontTotal ? fontProgress + '%' : '' }}</text>
-				</view>
-				<view class="fp-track">
-					<!-- 拿不到 Content-Length 时用不定长动画，避免卡在 0% -->
-					<view
-						class="fp-fill"
-						:class="{ indet: !fontTotal }"
-						:style="fontTotal ? { width: fontProgress + '%' } : {}"
-					></view>
-				</view>
-				<text class="fp-size" v-if="fontTotal">{{ (fontProgress / 100 * fontTotal / 1048576).toFixed(1) }} / {{ (fontTotal / 1048576).toFixed(1) }} MB</text>
-			</view>
-			<text class="font-hint">{{ uiFontHint }}</text>
-		</view>
-
 		<!-- 接口密钥 -->
 		<view class="group">
 			<text class="group-title">{{ $t('settings.apiKeys') }}</text>
@@ -319,8 +275,7 @@
 	import { t as $t } from '@/common/i18n.js'
 
 	import { hslToHex, hexToHsl, tint, shade, normalizeHex } from '@/common/color.js'
-	import { UI_FONTS, applyUiFont } from '@/common/settings.js'
-	import { loadBinding as loadRailBinding } from '@/common/raillog.js'
+		import { loadBinding as loadRailBinding } from '@/common/raillog.js'
 	import { setLocale, getLocale, hasManualLocale, systemLocale } from '@/common/i18n.js'
 	import {
 		isUpdateSupported, isIOS, currentVersionCode, currentVersionName, currentPlatform,
@@ -342,9 +297,6 @@
 				iconId: getCurrentIconId(),
 				railBinding: null,
 				localeChoice: '',   // '' = 跟随系统
-				fontLoading: false, // 汉仪文黑85W 按需下载中
-				fontProgress: 0,    // 下载进度 0-100
-				fontTotal: 0,       // 字体总字节数
 				localeTick: 0,      // 变更后触发重渲染
 				// 版本管理
 				versionCode: 0,
@@ -362,41 +314,6 @@
 			}
 		},
 		computed: {
-			// 当前界面字体键
-			uiFont() {
-				const f = this.$store && this.$store.state.settings && this.$store.state.settings.uiFont
-				return UI_FONTS[f] ? f : 'default'
-			},
-			/**
-			 * 字体选项
-			 *
-			 * 预览文字必须「稳定」地展示各自字体：不能继承全局 --font，
-			 * 否则切换后两个卡片的示例都变了，失去对比意义。
-			 *  - 汉仪文黑85W：用预生成图片（只含这 7 个字，体积小、必定正确）
-			 *  - 系统字体：写死系统字体栈，不随主题变量变化
-			 */
-			uiFontOptions() {
-				const out = {}
-				Object.keys(UI_FONTS).forEach((k) => {
-					const f = UI_FONTS[k]
-					out[k] = {
-						...f,
-						preview: f.preview,
-						sampleFamily: k === 'default'
-							? '-apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Helvetica Neue", Arial, sans-serif'
-							: `"${f.family}", -apple-system, "PingFang SC", sans-serif`
-					}
-				})
-				return out
-			},
-			uiFontHint() {
-				// #ifdef H5
-				return $t('msg.uiFontHint')
-				// #endif
-				// #ifndef H5
-				return $t('msg.uiFontH5Only')
-				// #endif
-			},
 			// 推荐配色：以当前主题色为基准的同色系深浅（保证不引入新色相）
 			tonePresets() {
 				const base = normalizeHex(this.themeColor)
@@ -641,32 +558,6 @@
 			 * 先实际加载并应用，成功后才写入设置 —— 避免字体文件缺失时
 			 * 留下一个无效设置，导致下次进页面字体也坏掉。
 			 */
-			async setUiFont(key) {
-				if (!UI_FONTS[key]) return
-				if (key === this.uiFont) return
-				// 字体不再随包分发，首次切换要下载 6.9MB：
-				// 必须显示真实进度，否则用户面对转圈毫无信息
-				const needDownload = key !== 'default'
-				if (needDownload) {
-					this.fontProgress = 0
-					this.fontTotal = 0
-					this.fontLoading = true
-				}
-				const ok = await applyUiFont(key, {
-					onProgress: (loaded, total) => {
-						this.fontTotal = total || 0
-						if (total > 0) this.fontProgress = Math.min(100, Math.round((loaded / total) * 100))
-					}
-				})
-				this.fontLoading = false
-				if (key !== 'default' && !ok) {
-					this.toast($t('msg.fontLoadFailed'))
-					return
-				}
-				this.$store.commit('setSettings', { uiFont: key })
-				this.toast(key === 'default' ? $t('msg.fontRestored') : $t('msg.switchedTo', { name: UI_FONTS[key].label }))
-			},
-
 			setTheme(color) {
 				this.$store.commit('setSettings', { themeColor: color })
 				this.pickerColor = color
@@ -860,88 +751,6 @@
 	.layout-label { font-size: 13px; color: var(--label); font-weight: 500; }
 
 	/* ===== Swatches ===== */
-	/* 界面字体选项：两列卡片，左侧大号示例字，右侧字体名 */
-	.font-options { display: flex; gap: 12px; margin-bottom: 12px; }
-	.font-option {
-		flex: 1;
-		min-width: 0;
-		padding: 14px 12px;
-		border-radius: 12px;
-		background: var(--fill);
-		border: 2px solid transparent;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 6px;
-		transition: border-color 0.15s, background 0.15s;
-	}
-	.font-option.active {
-		background: var(--theme-soft);
-		border-color: var(--theme);
-	}
-	.font-sample-img {
-		/* 用背景图代替 <image>：按原图比例（544×112 ≈ 4.86:1）显示 */
-		height: 22px;
-		width: 107px;
-		display: block;
-		background-repeat: no-repeat;
-		background-position: left center;
-		background-size: contain;
-	}
-	.font-sample {
-		font-size: 20px;
-		color: var(--label);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		max-width: 100%;
-	}
-	.font-name {
-		font-size: 13px;
-		color: var(--secondary);
-	}
-	.font-option.active .font-name { color: var(--theme-text); }
-	/* 字体下载进度 */
-	.font-progress {
-		margin-top: 10px;
-		padding: 10px 12px;
-		border-radius: 10px;
-		background: var(--bg);
-	}
-	.fp-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; }
-	.fp-label { font-size: 12px; color: var(--text); }
-	.fp-pct { font-size: 12px; color: var(--theme-text); font-weight: 600; }
-	.fp-track {
-		position: relative;
-		height: 5px;
-		border-radius: 3px;
-		background: rgba(128, 128, 128, .22);
-		overflow: hidden;
-	}
-	.fp-fill {
-		height: 100%;
-		border-radius: 3px;
-		background: var(--theme);
-		transition: width .2s ease;
-	}
-	/* 无 Content-Length：来回扫动，表示“在下载但不确定还剩多少” */
-	.fp-fill.indet {
-		width: 35%;
-		animation: fp-slide 1.1s ease-in-out infinite;
-	}
-	@keyframes fp-slide {
-		0% { transform: translateX(-100%); }
-		100% { transform: translateX(320%); }
-	}
-	.fp-size { display: block; margin-top: 5px; font-size: 11px; color: var(--secondary); }
-
-	.font-hint {
-		display: block;
-		font-size: 12px;
-		color: var(--secondary);
-		line-height: 1.5;
-	}
-
 	.swatches { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
 	.swatch-wrap { width: calc(20% - 10px); display: flex; justify-content: center; }
 	.swatch {

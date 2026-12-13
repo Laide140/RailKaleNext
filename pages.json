@@ -3,7 +3,7 @@
         {
             "path": "pages/home/home",
             "style": {
-                "navigationBarTitleText": "铁路万花筒",
+                "navigationBarTitleText": "RailKale",
                 "navigationBarBackgroundColor": "#ffffff",
                 "navigationBarTextStyle": "black"
             }
@@ -239,7 +239,7 @@
     ],
     "globalStyle": {
         "navigationBarTextStyle": "black",
-        "navigationBarTitleText": "铁路万花筒",
+        "navigationBarTitleText": "RailKale",
         "navigationBarBackgroundColor": "#ffffff",
         "backgroundColor": "#F8F8F8",
         "backgroundColorTop": "#F4F5F6",

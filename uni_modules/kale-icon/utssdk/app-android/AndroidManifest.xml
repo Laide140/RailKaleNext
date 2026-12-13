@@ -14,13 +14,15 @@
                  禁用后所有 alias 都点不开，表现为「应用已卸载 / 打不开」。
               3. 「默认图标」= 不启用任何 alias，直接走主 Activity 入口，
                  因此这里不需要再声明一个 IconDefault 的 alias。
+              4. **不要给 alias 写 android:label**：写了之后切换图标会把桌面
+                 显示名改成该 label（表现为"换图标后 App 名字变了"）。
+                 省略 label 时系统沿用应用的 android:label，改名只需改 manifest.json。
         -->
         <activity-alias
             android:name="com.railkale.icon.IconRkKale"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/rk_kale"
-            android:label="铁路万花筒"
             android:targetActivity="io.dcloud.PandoraEntry">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -33,7 +35,6 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/rk_in_rg"
-            android:label="铁路万花行"
             android:targetActivity="io.dcloud.PandoraEntry">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
