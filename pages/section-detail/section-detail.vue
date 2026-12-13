@@ -21,7 +21,9 @@
 		</view>
 
 		<!-- 悬浮切换条：矩形区域，图标 + 功能名 -->
-		<view class="floatbar">
+		<!-- 宽度自适应内容，超出可用宽度时横向滚动 -->
+		<view class="floatbar-wrap">
+		<view class="floatbar" :class="{ 'is-scroll': isScroll }">
 			<scroll-view class="floatbar-scroll" scroll-x :show-scrollbar="false">
 				<view class="floatbar-inner">
 					<view
@@ -38,6 +40,7 @@
 					</view>
 				</view>
 			</scroll-view>
+		</view>
 		</view>
 
 	</view>
@@ -96,6 +99,7 @@
 				activeIndex: 0,
 				floatingHeight: 78,
 				pageOptions: {},
+				isScroll: false,
 				statusBarHeight: 0
 			}
 		},
@@ -103,6 +107,11 @@
 			customCards() { return this.$store.state.settings.customCards },
 			current() {
 				return this.features[this.activeIndex] || { path: '', icon: 'fa-question', label: '' }
+			},
+			/** 条目总宽是否超出可用宽度（决定要不要横向滚动） */
+			estimatedWidth() {
+				// 每项 min-width 62px + 左右 padding 16px，取 78px 估宽
+				return this.features.length * 78 + 20
 			},
 			currentComp() {
 				return COMPONENTS[this.current.path] || null
@@ -145,6 +154,14 @@
 			try {
 				const si = uni.getSystemInfoSync()
 				this.statusBarHeight = si.statusBarHeight || 0
+			} catch (e) {}
+
+			// 切换条是否横向滚动：按屏幕可用宽度判断
+			try {
+				const si = uni.getSystemInfoSync()
+				const avail = (si.windowWidth || 375) - 24   // 左右各 12px 边距
+				this.isScroll = this.estimatedWidth > avail
+				this.floatingHeight = 78
 			} catch (e) {}
 
 			const navTitle = this.section.titleKey ? $t(this.section.titleKey) : (this.section.title || $t('common.features'))
@@ -239,20 +256,36 @@
 	}
 
 	/* ===== 悬浮切换条 ===== */
-	.floatbar {
+	/* 外层负责定位 + 居中，不撑满宽度 */
+	.floatbar-wrap {
 		position: fixed;
 		left: 12px;
 		right: 12px;
 		bottom: 12px;
+		z-index: 100;
+		display: flex;
+		justify-content: center;
+		pointer-events: none;
+	}
+
+	/* 条本身宽度自适应内容；只有超宽时才撑满 */
+	.floatbar {
+		max-width: 100%;
 		background: var(--card);
 		border-radius: 18px;
 		box-shadow: 0 6px 24px rgba(0, 0, 0, 0.14);
-		z-index: 100;
 		overflow: hidden;
+		pointer-events: auto;
+	}
+
+	/* 超宽时横向滚动，宽度锁定为可用宽度 */
+	.floatbar.is-scroll {
+		width: 100%;
 	}
 
 	.floatbar-scroll {
 		white-space: nowrap;
+		max-width: 100%;
 	}
 
 	.floatbar-inner {

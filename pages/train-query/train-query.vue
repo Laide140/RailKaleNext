@@ -38,7 +38,7 @@
 				<!-- v-for 用 template 包裹，让「车次行 + 时刻表」共享同一个作用域 -->
 				<template v-for="(train, index) in trains">
 				<view class="train-card" :key="'r' + index"
-					@tap="goToTimetable(train.trainNo)">
+					@tap="goTrainDetail(train.trainNo)">
 					<view class="train-header">
 						<text class="train-no">{{ train.trainNo }}</text>
 						<text class="train-duration">{{ train.duration }}</text>
@@ -289,6 +289,13 @@
 				}
 			},
 
+			/** 点击车次卡 → 车次详情页 */
+			goTrainDetail(trainNo) {
+				uni.navigateTo({
+					url: `/pages/train-detail/train-detail?train=${encodeURIComponent(trainNo)}&date=${this.date}`
+				})
+			},
+			/** 进入完整时刻表页（车次详情里也有入口） */
 			goToTimetable(trainNo) {
 				uni.navigateTo({
 					url: `/pages/timetable/timetable?train=${trainNo}&date=${this.date}`

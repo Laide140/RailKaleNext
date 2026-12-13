@@ -36,6 +36,19 @@ export const LANG = {
 
 		// ===== 应用信息 =====
 		'app.name': 'RailKale',
+		'splash.start': "现在开始",
+		'splash.whatsNew': "更新内容",
+		'splash.i1Title': "全新 2.0 界面",
+		'splash.i1Body': "首页改为「列车 / 车站 / 地图 / 工具」四个入口，每个入口点进去就是功能本身，不再需要多点一层。",
+		'splash.i2Title': "底部悬浮切换",
+		'splash.i2Body': "栏目内的功能收进一张悬浮条，左右滑动即可切换，页面一直是满屏状态。",
+		'splash.i3Title': "重绘返回键",
+		'splash.i3Body': "隐藏系统导航栏，左上角改为自绘返回键，深色页面里也不会突兀。",
+		'splash.i4Title': "字体与图标",
+		'splash.i4Body': "界面字体功能下线，包体更小；修复切换桌面图标后应用名被改动的问题。",
+		'splash.i5Title': "细节修补",
+		'splash.i5Body': "去掉首页与查询页的一键快捷标签，查询界面更干净。",
+		'splash.farewell': "官方反馈交流QQ群：1109508090",
 		'app.nameEn': 'RailKale',
 		'app.tagline': '全面的铁路信息查询',
 
@@ -940,6 +953,19 @@ export const LANG = {
 
 		// ===== App =====
 		'app.name': 'RailKale',
+		'splash.start': "Start Now",
+		'splash.whatsNew': "What's New",
+		'splash.i1Title': "A brand-new 2.0 interface",
+		'splash.i1Body': "The home screen now offers four entries — Trains, Stations, Map and Tools. Opening one takes you straight to the feature itself, no extra tap.",
+		'splash.i2Title': "Floating switcher",
+		'splash.i2Body': "Features within a section live in a floating bar — swipe to switch while the page stays full-screen.",
+		'splash.i3Title': "Redrawn back button",
+		'splash.i3Body': "The system navigation bar is gone; a custom back button sits top-left and blends into dark pages.",
+		'splash.i4Title': "Fonts and icons",
+		'splash.i4Body': "UI font switching has been retired for a smaller bundle, and switching launcher icons no longer renames the app.",
+		'splash.i5Title': "Small fixes",
+		'splash.i5Body': "Quick-tap chips on the home and query pages are removed for a cleaner search screen.",
+		'splash.farewell': "Official feedback QQ group: 1109508090",
 		'app.nameEn': 'RailKale',
 		'app.tagline': 'Comprehensive railway information',
 

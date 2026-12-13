@@ -1,6 +1,13 @@
 {
     "pages": [
         {
+            "path": "pages/splash/splash",
+            "style": {
+                "navigationStyle": "custom",
+                "navigationBarTitleText": ""
+            }
+        },
+        {
             "path": "pages/home/home",
             "style": {
                 "navigationBarTitleText": "RailKale",
@@ -265,8 +272,8 @@
             },
             {
                 "pagePath": "pages/settings/settings",
-                "iconPath": "static/record.png",
-                "selectedIconPath": "static/record-active.png",
+                "iconPath": "static/gear.png",
+                "selectedIconPath": "static/gear-active.png",
                 "text": "设置"
             },
             {

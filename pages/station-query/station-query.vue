@@ -159,8 +159,8 @@
 					<!-- v-for 用 template 包裹，让「车次行 + 详情」共享同一个作用域 -->
 					<template v-for="(t, ti) in shownTrains">
 						<view class="train-card" :key="'r' + ti">
-							<!-- 车次号：点击跳转车次查询，按该车次预填 -->
-							<view class="tc-left" @tap.stop="goTrainQuery(t)">
+							<!-- 车次号：点击进入该车次详情 -->
+							<view class="tc-left" @tap.stop="goTrainDetail(t)">
 								<text class="tc-no">{{ t.station_train_code }}</text>
 								<text class="tc-route">{{ t.start_station_name }} ›› {{ t.end_station_name }}</text>
 								<!-- 显示别名，鼠标悬浮 / 手机轻点显示原始模版号 -->
@@ -218,10 +218,20 @@
 				<view class="loading-inline" v-if="screenLoading">加载中…</view>
 				<view class="empty-inline" v-else-if="!screenList.length">暂无大屏数据</view>
 				<view class="screen-list" v-else>
-					<view class="screen-row" v-for="(r, ri) in screenList" :key="ri">
-						<!-- 时间 / 区间 / 检票口 / 状态 -->
+					<view
+						class="screen-row"
+						v-for="(r, ri) in screenList"
+						:key="ri"
+						hover-class="sc-hover"
+						@tap="openScreenTrain(r)"
+					>
+						<!-- 车次 / 时间 / 区间 / 检票口 / 状态 -->
 						<view class="sc-main">
-							<text class="sc-time">发车 {{ r.time }}</text>
+							<view class="sc-line1">
+								<text class="sc-train">{{ r.trainNum }}</text>
+								<text class="sc-time">发车 {{ r.time }}</text>
+								<text class="sc-delay" v-if="r.timeDelay > 0">晚{{ r.timeDelay }}分</text>
+							</view>
 							<text class="sc-route">
 								{{ r.trainStartStation }} <text class="sc-arrow">››</text> {{ r.trainEndStation }}
 							</text>
@@ -1014,12 +1024,21 @@
 				})
 			},
 
-			/** 跳转车次查询：带上车次与日期预填 */
-			goTrainQuery(t) {
+			/** 大屏某一行 → 该车次详情 */
+			openScreenTrain(r) {
+				const no = r && r.trainNum
+				if (!no) return
+				uni.navigateTo({
+					url: `/pages/train-detail/train-detail?train=${encodeURIComponent(no)}&date=${this.date}`
+				})
+			},
+
+			/** 进入该车次详情页 */
+			goTrainDetail(t) {
 				const code = t && t.station_train_code
 				if (!code) return
 				uni.navigateTo({
-					url: `/pages/train-query/train-query?train=${encodeURIComponent(code)}&date=${this.date}`
+					url: `/pages/train-detail/train-detail?train=${encodeURIComponent(code)}&date=${this.date}`
 				})
 			},
 
@@ -1523,7 +1542,11 @@
 	}
 	.screen-row:last-child { border-bottom: none; }
 	.sc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-	.sc-time { font-size: 15px; font-weight: 700; color: #1A1A1A; font-variant-numeric: tabular-nums; }
+	.sc-line1 { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+	.sc-train { font-size: 15px; font-weight: 700; color: var(--theme-text); }
+	.sc-time { font-size: 14px; font-weight: 600; color: #1A1A1A; font-variant-numeric: tabular-nums; }
+	.sc-delay { font-size: 11.5px; color: #F59E0B; }
+	.sc-hover { background: rgba(0,0,0,0.03); }
 	.sc-route { font-size: 12.5px; color: #6B7280; }
 	.sc-arrow { color: #B0B6BE; margin: 0 2px; }
 	.sc-side { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex-shrink: 0; }
