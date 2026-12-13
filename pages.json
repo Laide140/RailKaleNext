@@ -98,12 +98,8 @@
         {
             "path": "pages/rail-network-map/rail-network-map",
             "style": {
+                "navigationStyle": "custom",
                 "navigationBarTitleText": "路网地图",
-                "navigationBarBackgroundColor": "#ffffff",
-                "navigationBarTextStyle": "black",
-                "app-plus": {
-                    "titleNView": false
-                },
                 "h5": {
                     "navigationBar": {
                         "backgroundColor": "#1a73e8",

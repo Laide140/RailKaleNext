@@ -160,7 +160,6 @@ function addFeatures(features) {
 	}
 	// 分批加载时合并重绘，避免每个省份都触发一次全量渲染
 	scheduleRedraw()
-	if (allFeatures.length > 0 && !navigator._located) { navigator._located = true; tryLocateUser() }
 	if (RAIL_ONLY) logVisibleCities()
 }
 
@@ -581,20 +580,6 @@ function showInfo(item) {
 	document.getElementById('infoPanel').style.display = 'block'
 }
 function hideInfo() { document.getElementById('infoPanel').style.display = 'none' }
-
-function tryLocateUser() {
-	if (!navigator.geolocation || !map) return
-	navigator.geolocation.getCurrentPosition(function(pos) {
-		var g = wgs84ToGcj02(pos.coords.longitude, pos.coords.latitude)
-		var m = new AMap.Marker({
-			position: [g.lng, g.lat],
-			icon: new AMap.Icon({image:'https://a.amap.com/jsapi_demos/static/demo-center/icons/poi-marker-red.png', size:new AMap.Size(30,40), imageSize:new AMap.Size(30,40)}),
-			offset: new AMap.Pixel(-15,-40), zIndex: 999
-		})
-		m.setMap(map)
-		map.setZoomAndCenter(RAIL_ONLY ? 12 : 10, [g.lng, g.lat])
-	}, function(){}, {enableHighAccuracy:true, timeout:10000, maximumAge:60000})
-}
 
 var pi=3.141592653589793, a=6378245.0, ee=0.00669342162296594323
 function tlat(x,y){

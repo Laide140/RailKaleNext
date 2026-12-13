@@ -1,5 +1,5 @@
 <template>
-	<view class="detail" :style="themeStyle">
+	<view class="detail" :style="[themeStyle, { paddingTop: (statusBarHeight + 56) + 'px' }]">
 
 		<!-- 左上角返回箭头：悬浮在功能页之上（自定义导航栏，需避让状态栏） -->
 		<view class="back-wrap" :style="{ top: (statusBarHeight + 8) + 'px' }">
@@ -10,13 +10,25 @@
 		</view>
 
 		<!-- 内容区：整个页面就是这个功能本身（动态组件渲染） -->
-		<view class="content" :style="{ bottom: (floatingHeight + 20) + 'px', top: (statusBarHeight + 56) + 'px' }">
+		<view class="content">
 			<view class="feature-host">
-				<component
-					:is="currentComp"
-					:key="current.path"
-					:page-options="pageOptions"
-				/>
+				<rk-train-query v-if="current.path === 'train-query'" :page-options="pageOptions" />
+				<rk-timetable v-else-if="current.path === 'timetable'" :page-options="pageOptions" />
+				<rk-train-locate v-else-if="current.path === 'train-locate'" :page-options="pageOptions" />
+				<rk-train-radar v-else-if="current.path === 'train-radar'" :page-options="pageOptions" />
+				<rk-emu-query v-else-if="current.path === 'emu-query'" :page-options="pageOptions" />
+				<rk-station-screen v-else-if="current.path === 'station-screen'" :page-options="pageOptions" />
+				<rk-ticket-gate v-else-if="current.path === 'ticket-gate'" :page-options="pageOptions" />
+				<rk-traffic-query v-else-if="current.path === 'traffic-query'" :page-options="pageOptions" />
+				<rk-station-code v-else-if="current.path === 'station-code'" :page-options="pageOptions" />
+				<rk-station-area v-else-if="current.path === 'station-area'" :page-options="pageOptions" />
+				<rk-sale-time v-else-if="current.path === 'sale-time'" :page-options="pageOptions" />
+				<rk-speed-test v-else-if="current.path === 'speed-test'" :page-options="pageOptions" />
+				<rk-route-planner v-else-if="current.path === 'route-planner'" :page-options="pageOptions" />
+				<rk-souvenir-ticket v-else-if="current.path === 'souvenir-ticket'" :page-options="pageOptions" />
+				<rk-train-broadcast v-else-if="current.path === 'train-broadcast'" :page-options="pageOptions" />
+				<rk-big-data v-else-if="current.path === 'big-data'" :page-options="pageOptions" />
+				<rk-operation-share v-else-if="current.path === 'operation-share'" :page-options="pageOptions" />
 			</view>
 		</view>
 
@@ -91,7 +103,25 @@
 	}
 
 	export default {
-		components: COMPONENTS,
+		components: {
+			'rk-train-query': TrainQuery,
+			'rk-timetable': Timetable,
+			'rk-train-locate': TrainLocate,
+			'rk-train-radar': TrainRadar,
+			'rk-emu-query': EmuQuery,
+			'rk-station-screen': StationScreen,
+			'rk-ticket-gate': TicketGate,
+			'rk-traffic-query': TrafficQuery,
+			'rk-station-code': StationCode,
+			'rk-station-area': StationArea,
+			'rk-sale-time': SaleTime,
+			'rk-speed-test': SpeedTest,
+			'rk-route-planner': RoutePlanner,
+			'rk-souvenir-ticket': SouvenirTicket,
+			'rk-train-broadcast': TrainBroadcast,
+			'rk-big-data': BigData,
+			'rk-operation-share': OperationShare,
+		},
 		data() {
 			return {
 				section: { title: '', subtitle: '', icon: '' },
@@ -191,10 +221,15 @@
 </script>
 
 <style lang="scss">
+	/* 整页 flex 列：内容区自适应剩余高度，切换条固定在底部 */
 	.detail {
-		min-height: 100vh;
+		height: 100vh;
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
 		background: var(--bg);
 		position: relative;
+		box-sizing: border-box;
 	}
 
 	/* ===== 左上角返回 ===== */
@@ -241,11 +276,10 @@
 
 	/* ===== 内容区：铺满，底部留出悬浮条空间 ===== */
 	.content {
-		position: fixed;
-		left: 0;
-		right: 0;
-		bottom: 98px;
+		flex: 1;
+		min-height: 0;
 		overflow: hidden;
+		padding: 0 0 8px;
 	}
 
 	.feature-host {
@@ -258,14 +292,10 @@
 	/* ===== 悬浮切换条 ===== */
 	/* 外层负责定位 + 居中，不撑满宽度 */
 	.floatbar-wrap {
-		position: fixed;
-		left: 12px;
-		right: 12px;
-		bottom: 12px;
-		z-index: 100;
+		flex-shrink: 0;
+		padding: 0 12px 12px;
 		display: flex;
 		justify-content: center;
-		pointer-events: none;
 	}
 
 	/* 条本身宽度自适应内容；只有超宽时才撑满 */
@@ -275,7 +305,6 @@
 		border-radius: 18px;
 		box-shadow: 0 6px 24px rgba(0, 0, 0, 0.14);
 		overflow: hidden;
-		pointer-events: auto;
 	}
 
 	/* 超宽时横向滚动，宽度锁定为可用宽度 */

@@ -876,24 +876,27 @@
 
 <style lang="scss">
 	/* App 端 web-view 兜底占位 */
-	.page-fallback { display:flex; align-items:center; justify-content:center; min-height:100vh; background:var(--bg); }
+	.page-fallback { display:flex; align-items:center; justify-content:center; height:100%; background:var(--bg); }
 	.fb-text { font-size:13px; color:var(--secondary); }
+	/* 嵌入组件里父容器已是固定高度，这里用 100% 而不是 100vh，
+	   否则会撑出容器、盖住底部切换栏 */
 	.page {
 		position: relative;
 		width: 100%;
-		height: 100vh;
+		height: 100%;
 		background: #f2f2f7;
 	}
 
 	/* 加载遮罩：首次定位计算中 */
+	/* 绝对定位：只覆盖本功能区域，不遮挡全局返回键与切换栏 */
 	.loading-overlay {
-		position: fixed;
+		position: absolute;
 		left: 0; top: 0; right: 0; bottom: 0;
 		background: rgba(255, 255, 255, 0.92);
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		z-index: 900;
+		z-index: 90;
 	}
 	.loading-box {
 		display: flex;

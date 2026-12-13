@@ -2,6 +2,11 @@
 	<view class="page" :style="themeStyle">
 
 		<web-view :src="mapUrl"></web-view>
+		<!-- 自绘返回键：App 端 web-view 会盖住原生导航栏，必须页面内提供 -->
+		<view class="nav-back" :style="{ top: (statusBarHeight + 8) + 'px' }" @tap="goBack">
+			<i class="fas fa-chevron-left"></i>
+			<text class="nav-back-text">{{ $t('feature.railNetworkMap') }}</text>
+		</view>
 		<view class="loading-badge" v-if="loadingText">
 			<text class="badge-province">{{ loadingText }}</text>
 		</view>
@@ -84,8 +89,12 @@ function saveOneFile(name, features) {
 	})
 }
 export default {
-	data() { return { mapUrl: '', loadingText: '' } },
+	data() { return { mapUrl: '', loadingText: '', statusBarHeight: 0 } },
 	onLoad() {
+		try {
+			const si = uni.getSystemInfoSync()
+			this.statusBarHeight = si.statusBarHeight || 0
+		} catch (e) {}
 		const key = getKey('amap_js')
 		const sec = getKey('amap_sec')
 		const geo = encodeURIComponent(geoBase())
@@ -100,6 +109,15 @@ export default {
 		// #endif
 	},
 	methods: {
+		/** 返回上一页；无历史时回首页 */
+		goBack() {
+			const pages = getCurrentPages()
+			if (pages && pages.length > 1) {
+				uni.navigateBack({ delta: 1 })
+			} else {
+				uni.switchTab({ url: '/pages/home/home' })
+			}
+		},
 		async start() {
 			console.log('[路网] start: 等待webview...')
 			await this.waitWebView()
@@ -230,6 +248,27 @@ export default {
 <style lang="scss">
 	.page { width: 100%; height: 100vh; overflow: hidden; position: relative; }
 	web-view { width: 100%; height: 100%; }
+
+	/* 自绘返回键：悬浮在 web-view 之上 */
+	.nav-back {
+		position: fixed;
+		left: 10px;
+		z-index: 9999;
+		display: flex;
+		align-items: center;
+		height: 36px;
+		padding: 0 14px 0 10px;
+		border-radius: 999px;
+		background: rgba(255, 255, 255, 0.94);
+		box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
+		i { font-size: 15px; color: #333; }
+	}
+	.nav-back-text {
+		margin-left: 6px;
+		font-size: 13px;
+		font-weight: 600;
+		color: #333;
+	}
 	.loading-badge {
 		position: fixed; bottom: 140rpx; right: 24rpx;
 		background: rgba(0,0,0,0.65); border-radius: 30rpx;

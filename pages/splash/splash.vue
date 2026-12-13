@@ -7,10 +7,10 @@
 			<image class="poster" :src="posterSrc" mode="aspectFill"></image>
 			<!-- 按钮浮在列车上方，不挤压海报 -->
 			<view class="intro-bottom">
-				<view class="start-btn" hover-class="start-hover" @tap="goChanges">
-					<text class="start-text">{{ $t('splash.start') }}</text>
-				</view>
 				<text class="version-tag">{{ versionLabel }}</text>
+				<view class="arrow-btn" hover-class="arrow-hover" @tap="goChanges">
+					<i class="fas fa-arrow-right"></i>
+				</view>
 			</view>
 		</view>
 
@@ -49,7 +49,7 @@
 <script>
 	import { t as $t } from '@/common/i18n.js'
 	import pkg from '@/package.json'
-	import { markVersionSeen } from '@/common/splash.js'
+	import { markVersionSeen, shouldShowSplash } from '@/common/splash.js'
 
 	export default {
 		data() {
@@ -77,6 +77,12 @@
 			uni.hideHomeButton && uni.hideHomeButton()
 			// 部分基座会带系统导航栏，这里自定义布局不需要
 			uni.setNavigationBarTitle && uni.setNavigationBarTitle({ title: '' })
+
+			// 本页是 pages.json 第一个页面，每次冷启动都会进来；
+			// 本版本已浏览过就直接进主页，避免重复显示开屏。
+			if (!shouldShowSplash(this.version)) {
+				uni.reLaunch({ url: '/pages/home/home' })
+			}
 		},
 		methods: {
 			goChanges() {
@@ -117,49 +123,43 @@
 		height: 100%;
 	}
 
-	/* 按钮浮在列车上方，海报本身不被挤压 */
+	/* 右下角箭头浮在列车上，海报不被挤压 */
 	.intro-bottom {
 		position: absolute;
 		left: 0;
 		right: 0;
 		bottom: 0;
 		display: flex;
-		flex-direction: column;
+		flex-direction: row;
 		align-items: center;
-		padding: 0 32px calc(22px + env(safe-area-inset-bottom));
+		justify-content: space-between;
+		padding: 0 28px calc(24px + env(safe-area-inset-bottom));
 	}
 
-	.start-btn {
-		width: 100%;
-		max-width: 320px;
-		height: 52px;
-		border-radius: 999px;
-		/* 淡主题色：主题色浅底 + 主题色文字，与整张海报的浅蓝调协调 */
-		background: rgba(255, 255, 255, 0.72);
+	.arrow-btn {
+		width: 54px;
+		height: 54px;
+		border-radius: 50%;
+		/* 淡主题色：半透明白底 + 主题色描边与图标 */
+		background: rgba(255, 255, 255, 0.78);
 		border: 1.5px solid var(--theme, #3B7DD8);
-		backdrop-filter: blur(12px);
-		-webkit-backdrop-filter: blur(12px);
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		box-shadow: 0 6px 20px rgba(59, 125, 216, 0.16);
+		box-shadow: 0 6px 20px rgba(59, 125, 216, 0.22);
 		transition: transform 0.15s, background 0.15s;
+		i {
+			font-size: 17px;
+			color: var(--theme, #3B7DD8);
+		}
 	}
 
-	.start-hover {
-		transform: scale(0.97);
-		background: rgba(255, 255, 255, 0.92);
-	}
-
-	.start-text {
-		font-size: 17px;
-		font-weight: 600;
-		color: var(--theme, #3B7DD8);
-		letter-spacing: 2px;
+	.arrow-hover {
+		transform: scale(0.92);
+		background: rgba(255, 255, 255, 0.95);
 	}
 
 	.version-tag {
-		margin-top: 12px;
 		font-size: 12px;
 		color: #9fb2c9;
 		letter-spacing: 1px;
