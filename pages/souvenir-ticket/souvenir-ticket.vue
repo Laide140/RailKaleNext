@@ -204,7 +204,7 @@
 	import pageAsComponent from '@/common/page-as-component.js'
 	import { t as $t } from '@/common/i18n.js'
 
-	import { getLuckyTrain, currentSource, getTrainTimeTable, getExit, getSeatPrices } from '@/service/api.js'
+	import { getLuckyTrain, currentSource, getTrainTimeTable, getExit, getSeatPrices, getTmism } from '@/service/api.js'
 	import { renderTicket, ticketCanvasSize, TICKET_BG_SIZE, TICKET_SCALE, TICKET_LOGICAL_SIZE, FONT_FILES, FONT_UITTI, FONT_NUMBER, FONT_TRAINCODE, QR_TARGET } from '@/common/ticket-render.js'
 	import { decryptAsset } from '@/common/asset-crypto.js'
 	import { getBackgroundPack } from '@/common/ticket-bg-pack.js'
@@ -276,6 +276,17 @@
 			// 仅 RailGo 数据源提供随机车次
 			isRailgo() { return currentSource() === 'railgo' }
 		},
+		watch: {
+			/**
+			 * 出发站变化 → 自动填充机器码前 5 位（TMISM）
+			 *
+			 * TMISM 是出票站编码，与票面出发站对应。
+			 * 用户手动改过前 5 位的，不覆盖（尊重手工输入）。
+			 */
+			'form.startStation'(val) {
+				this.syncTmism(val)
+			}
+		},
 		data() {
 			return {
 				markOptions: MARK_OPTIONS,   // 票种标记选项
@@ -318,6 +329,25 @@
 			this.form.qrcodeString = QR_TARGET
 		},
 		methods: {
+			/**
+			 * 按站名拉 TMISM 并填到机器码前 5 位
+			 *
+			 * 机器码结构：[0..4] TMISM + [5..] 售票点/窗口/日期/票号。
+			 * 只替换前 5 位，其余原样保留。
+			 */
+			async syncTmism(station) {
+				// 接口只认不带「站」后缀的站名
+				const name = String(station || '').trim().replace(/站$/, '')
+				if (!name) return
+				try {
+					const code = await getTmism(name)
+					if (!code) return
+					// 期间又改了站名则放弃这次结果
+					if (String(this.form.startStation || '').trim().replace(/站$/, '') !== name) return
+					const cur = String(this.form.ticketSerial || '')
+					this.form.ticketSerial = code + cur.slice(5)
+				} catch (e) {}
+			},
 			/**
 			 * 在时刻表 stops 里定位「票面始发站」（乘车区间的起点，不是车次全程始发）
 			 *

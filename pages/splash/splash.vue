@@ -1,5 +1,5 @@
 <template>
-	<view class="splash" :style="themeStyle">
+	<view class="splash" :style="themeStyle" v-if="ready">
 
 		<!-- 第一幕：版本海报 + 现在开始 -->
 		<view class="stage intro" v-if="stage === 'intro'">
@@ -54,6 +54,7 @@
 	export default {
 		data() {
 			return {
+				ready: false,
 				stage: 'intro',
 				version: (pkg && pkg.version) || '',
 				posterSrc: '/static/splash/v1.2.4.jpg'
@@ -78,11 +79,14 @@
 			// 部分基座会带系统导航栏，这里自定义布局不需要
 			uni.setNavigationBarTitle && uni.setNavigationBarTitle({ title: '' })
 
-			// 本页是 pages.json 第一个页面，每次冷启动都会进来；
-			// 本版本已浏览过就直接进主页，避免重复显示开屏。
+			// 本页是 pages.json 第一个页面，每次冷启动都会进来。
+			// 已浏览过本版本就直接跳主页 —— 此时不渲染任何内容，
+			// 否则跳转前会先闪一帧海报（白屏/海报闪现）。
 			if (!shouldShowSplash(this.version)) {
 				uni.reLaunch({ url: '/pages/home/home' })
+				return
 			}
+			this.ready = true
 		},
 		methods: {
 			goChanges() {

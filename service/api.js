@@ -1069,6 +1069,38 @@ export function getUpdateList() {
 }
 
 /**
+ * 车站 TMISM 码（机器码前 5 位）
+ * GET /api/v3/tmis?station=站名
+ *
+ * 实测返回：[{ "station": "北京南", "tmis": 10010 }]
+ * tmis 已是数字，需补零到 5 位（如 10010 / 66100）。
+ *
+ * @param {string} station 车站名（可带/不带「站」后缀）
+ * @returns {Promise<string>} 5 位 TMISM，取不到时返回空串
+ */
+export function getTmism(station) {
+	const name = String(station || '').trim()
+	if (!name) return Promise.resolve('')
+	return new Promise((resolve) => {
+		uni.request({
+			url: NEXT_BASE + '/tmis',
+			method: 'GET',
+			data: { station: name },
+			timeout: 10000,
+			success: (res) => {
+				const d = res && res.data
+				if (!Array.isArray(d) || !d.length) { resolve(''); return }
+				// 优先取站名完全匹配的一项
+				const hit = d.find(x => x && String(x.station || '').trim() === name) || d[0]
+				const raw = hit && hit.tmis != null ? String(hit.tmis).replace(/\D/g, '') : ''
+				resolve(raw ? raw.slice(-5).padStart(5, '0') : '')
+			},
+			fail: () => resolve('')
+		})
+	})
+}
+
+/**
  * 随机车次（RailGo）—— 原为纪念车票定制
  * GET data.railgo.zenglingkun.cn/api/lucky
  * 返回：{ number, fromStation: {name}, toStation: {name}, departTime }
@@ -1882,6 +1914,7 @@ export default {
 	getStationRoute,
 	getLuckyTrain,
 	getUpdateList,
+	getTmism,
 	getStationEvaluate,
 	getRailLogStationReviews,
 	putStationEvaluate,

@@ -33,10 +33,8 @@
 			</view>
 		</view>
 
-		<!-- 备案号预留区：号码在 package.json 的 beian_number 配置 -->
-		<view class="beian-wrap" v-if="beianNumber">
-			<text class="beian-text">{{ beianNumber }}</text>
-		</view>
+		<!-- 备案号：由 app-beian 组件按平台自取（H5 用 h5_beian_number，App 用 beian_number） -->
+		<app-beian />
 	</view>
 </template>
 
@@ -49,7 +47,6 @@
 			return {
 				appName: (pkg && pkg.displayName) || 'RailKale: Next',
 				appVersion: (pkg && pkg.version) || '1.0.0',
-				beianNumber: String((pkg && pkg.beian_number) || '').trim()
 			}
 		},
 		computed: {
@@ -164,17 +161,4 @@
 		color: var(--text);
 	}
 
-	/* 备案号 */
-	.beian-wrap {
-		padding: 24px 16px calc(16px + env(safe-area-inset-bottom));
-		display: flex;
-		justify-content: center;
-	}
-	.beian-text {
-		font-size: 11px;
-		line-height: 1.6;
-		color: var(--secondary);
-		opacity: .7;
-		text-align: center;
-	}
 </style>

@@ -267,16 +267,16 @@
                 "text": "首页"
             },
             {
-                "pagePath": "pages/settings/settings",
-                "iconPath": "static/gear.png",
-                "selectedIconPath": "static/gear-active.png",
-                "text": "设置"
-            },
-            {
                 "pagePath": "pages/about/about",
                 "iconPath": "static/logo.png",
                 "selectedIconPath": "static/logo-active.png",
                 "text": "关于"
+            },
+            {
+                "pagePath": "pages/settings/settings",
+                "iconPath": "static/gear.png",
+                "selectedIconPath": "static/gear-active.png",
+                "text": "设置"
             }
         ]
     }

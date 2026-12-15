@@ -1,8 +1,8 @@
 <template>
-	<view class="detail" :style="[themeStyle, { paddingTop: (statusBarHeight + 56) + 'px' }]">
+	<view class="detail" :style="[themeStyle, { paddingTop: isFullscreen ? '0px' : (statusBarHeight + 56) + 'px' }]">
 
 		<!-- 左上角返回箭头：悬浮在功能页之上（自定义导航栏，需避让状态栏） -->
-		<view class="back-wrap" :style="{ top: (statusBarHeight + 8) + 'px' }">
+		<view class="back-wrap" v-if="!isFullscreen" :style="{ top: (statusBarHeight + 8) + 'px' }">
 			<view class="back-btn" hover-class="back-hover" @tap="goBack">
 				<i class="fas fa-chevron-left"></i>
 			</view>
@@ -34,7 +34,7 @@
 
 		<!-- 悬浮切换条：矩形区域，图标 + 功能名 -->
 		<!-- 宽度自适应内容，超出可用宽度时横向滚动 -->
-		<view class="floatbar-wrap">
+		<view class="floatbar-wrap" v-if="!isFullscreen">
 		<view class="floatbar" :class="{ 'is-scroll': isScroll }">
 			<scroll-view class="floatbar-scroll" scroll-x :show-scrollbar="false">
 				<view class="floatbar-inner">
@@ -55,6 +55,11 @@
 		</view>
 		</view>
 
+
+		<!-- 备案号：整页已占满，改为悬浮在切换条下方（不参与 flex 布局） -->
+		<view class="beian-float">
+			<app-beian compact />
+		</view>
 	</view>
 </template>
 
@@ -137,6 +142,10 @@
 			customCards() { return this.$store.state.settings.customCards },
 			current() {
 				return this.features[this.activeIndex] || { path: '', icon: 'fa-question', label: '' }
+			},
+			/** 雷达等需要独占全屏的功能：隐藏外层返回键与切换条 */
+			isFullscreen() {
+				return this.current.path === 'train-radar'
 			},
 			/** 条目总宽是否超出可用宽度（决定要不要横向滚动） */
 			estimatedWidth() {
@@ -291,6 +300,16 @@
 
 	/* ===== 悬浮切换条 ===== */
 	/* 外层负责定位 + 居中，不撑满宽度 */
+	/* 备案号悬浮层：脱离 flex 流，贴在切换条下方 */
+	.beian-float {
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		z-index: 90;
+		pointer-events: none;
+	}
+
 	.floatbar-wrap {
 		flex-shrink: 0;
 		padding: 0 12px 12px;

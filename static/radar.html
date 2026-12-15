@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>列车雷达</title>
+<link rel="stylesheet" href="./fontawesome/fontawesome-all.css">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC",sans-serif;-webkit-font-smoothing:antialiased}
+#radarContainer{width:100%;height:100%;position:relative;background:#f2f2f7}
+
+/* 返回键 */
+#navBack{position:fixed;left:10px;z-index:9999;display:flex;align-items:center;height:36px;padding:0 14px 0 10px;border-radius:999px;background:rgba(255,255,255,.94);box-shadow:0 2px 10px rgba(0,0,0,.16);cursor:pointer}
+#navBack i{font-size:15px;color:#333}
+#navBack span{margin-left:6px;font-size:13px;font-weight:600;color:#333}
+
+/* 加载遮罩 */
+#loadingOverlay{position:absolute;left:0;top:0;right:0;bottom:0;background:rgba(255,255,255,.92);display:flex;align-items:center;justify-content:center;z-index:90}
+#loadingOverlay.hide{display:none}
+.loading-box{display:flex;flex-direction:column;align-items:center;gap:14px;width:240px}
+.spinner{width:34px;height:34px;border:3px solid rgba(59,125,216,.2);border-top-color:#3B7DD8;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-text{font-size:15px;font-weight:600;color:#3B7DD8}
+.loading-sec{font-size:13px;color:#8e8e93;font-variant-numeric:tabular-nums}
+.progress-track{width:100%;height:6px;border-radius:999px;background:rgba(0,122,255,.14);overflow:hidden}
+.progress-fill{height:100%;border-radius:999px;background:#3B7DD8;transition:width .2s ease}
+
+/* 详情卡 */
+.panel{position:fixed;left:12px;right:12px;bottom:20px;background:#fff;border-radius:16px;padding:16px 18px;box-shadow:0 8px 30px rgba(0,0,0,.18);z-index:200;display:none}
+.panel.show{display:block}
+.panel .h{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid #f0f0f0}
+.panel .h .t{font-size:17px;font-weight:700;color:#1a1a1a}
+.panel .h .c{font-size:19px;color:#999;cursor:pointer;padding:0 6px}
+.panel .row{display:flex;justify-content:space-between;padding:5px 0}
+.panel .row .k{font-size:13px;color:#8e8e93}
+.panel .row .v{font-size:14px;color:#333;font-weight:500;text-align:right;flex:1;margin-left:12px}
+</style>
+</head>
+<body>
+<div id="radarContainer"></div>
+
+<div id="navBack" onclick="S.goBack()">
+  <i class="fas fa-chevron-left"></i><span>列车雷达</span>
+</div>
+
+<div id="loadingOverlay">
+  <div class="loading-box">
+    <div class="spinner"></div>
+    <div class="loading-text" id="loadingText">正在下载路网（0/33）</div>
+    <div class="progress-track"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+  </div>
+</div>
+
+<!-- 线路详情 -->
+<div class="panel" id="railPanel">
+  <div class="h"><span class="t" id="railTitle">线路</span><span class="c" onclick="S.closeRail()">✕</span></div>
+  <div class="row"><span class="k">类型</span><span class="v" id="railType">—</span></div>
+  <div class="row"><span class="k">里程</span><span class="v" id="railLen">—</span></div>
+</div>
+
+<!-- 列车详情 -->
+<div class="panel" id="trainPanel">
+  <div class="h"><span class="t" id="trainTitle">车次</span><span class="c" onclick="S.closePicked()">✕</span></div>
+  <div class="row"><span class="k">状态</span><span class="v" id="trainStatus">—</span></div>
+  <div class="row"><span class="k">区间</span><span class="v" id="trainRoute">—</span></div>
+  <div class="row"><span class="k">速度</span><span class="v" id="trainSpeed">—</span></div>
+</div>
+
+<script>
+// ========== URL 参数 ==========
+function getParam(n) {
+  var m = location.search.match(new RegExp('[?&]' + n + '=([^&]*)'))
+  return m ? decodeURIComponent(m[1]) : ''
+}
+var AMAP_KEY = getParam('key') || ''
+var AMAP_SEC = getParam('sec') || ''
+var API_BASE = getParam('api') || 'https://next.laide.net.cn/api/v3'
+var GEO_BASE = getParam('geo') || 'https://next.laide.net.cn/api/getTrainTimeTable/railway/'
+var IS_APP = location.search.indexOf('app=1') >= 0
+
+// 简单文案表
+var MSG = {
+  'msg.amapLoadFailed': '地图加载失败',
+  'msg.running': '运行中',
+  'msg.stopped': '已停车',
+  'msg.arrived': '已到达',
+  'msg.notDeparted': '未发车'
+}
+function T(k) { return MSG[k] || k }
+
+/**
+ * 状态 → DOM 同步
+ *
+ * 原实现靠 Vue 响应式自动更新；搬进纯 HTML 后必须手动调用，
+ * 凡改动 S 里与界面相关的字段，都要在之后调一次 syncUI()。
+ */
+function syncUI() {
+  syncPanels()
+  // 路网下载进度
+  var overlay = document.getElementById('loadingOverlay')
+  if (!overlay) return
+  if (S.initialLoading) {
+    overlay.classList.remove('hide')
+    var txt = document.getElementById('loadingText')
+    var fill = document.getElementById('progressFill')
+    if (S.railLoading) {
+      if (txt) txt.textContent = '正在下载路网（' + S.railDoneCount + '/' + S.railTotalCount + '）'
+      if (fill) fill.style.width = Math.round((S.railDoneCount / (S.railTotalCount || 1)) * 100) + '%'
+    } else {
+      if (txt) txt.textContent = '正在获取列车位置…'
+      if (fill) fill.style.width = '100%'
+    }
+  } else {
+    overlay.classList.add('hide')
+  }
+}
+
+// ========== 顶层常量与工具 ==========
+
+// 画布外扩容差（px）：略超视野的点也画，避免边缘闪烁
+const PAD = 40
+
+/**
+ * 线路连通阈值（米）
+ *
+ * 同一条轨的相邻分段端点几乎完全重合（实测 < 0.3m）；
+ * 而复线（上下行）同名线路的平行间距实测 4.83m
+ * （中山北附近四个端点：P1/P3 属一块、P2/P4 属另一块，块间 4.83m）。
+ * 取 2m 既能接上同轨的微小断裂，又不会把复线两条轨并成一条导致里程翻倍。
+ */
+const RAIL_REACH_M = 2.0
+
+/**
+ * 线路名归一化：把同一条线的不同写法统一，避免连通搜索在命名交界处断开。
+ *
+ * 全国 30 万条 rail 里实测出 81 组同义变体，四类规则即可覆盖：
+ *   XX高速线  → XX高速铁路   沪昆(4486+238)、京广(3549+9)、日兰、济青…
+ *   XX高铁    → XX高速铁路   京沪(1176+59)、郑万(297+17)、大西、成渝…
+ *   XX城际线  → XX城际铁路   沪宁(591+9)、长珲、青荣…
+ *   XX线      → XX铁路       大秦(1181+204)、京广(3488+2)、青藏、成昆…
+ *
+ * 京广实测：不合并时 3549 段叫「京广高速线」、9 段叫「京广高速铁路」，
+ * 连通搜索在交界断开，整条线碎成 6 块（最大 1339km）；
+ * 合并后得到两条完整平行轨（2098km / 2096km），纬度贯通 22.99~39.86。
+ *
+ * 排除联络线/支线/环线/专用线/货线等：这些是独立线路，不能并入主线
+ * （全国此类名称 75 个，如「重庆东环线」199 段）。
+ */
+const RAIL_KEEP_SUFFIX = /(联络线|支线|环线|专用线|走行线|疏解线|外包线|过渡线|货线)$/
+function normalizeRailName(name) {
+	let s = String(name || '').trim()
+	if (!s) return ''
+	if (s.endsWith('高速线')) return s.slice(0, -3) + '高速铁路'
+	if (s.endsWith('高铁')) return s.slice(0, -2) + '高速铁路'
+	if (s.endsWith('城际线')) return s.slice(0, -3) + '城际铁路'
+	// 「XX线」→「XX铁路」，但保留联络线/支线/环线等
+	if (s.endsWith('线') && !RAIL_KEEP_SUFFIX.test(s)) return s.slice(0, -1) + '铁路'
+	return s
+}
+
+// 两点球面距离（米）
+function haversine(lng1, lat1, lng2, lat2) {
+	const R = 6371000
+	const rad = d => d * Math.PI / 180
+	const dLat = rad(lat2 - lat1)
+	const dLng = rad(lng2 - lng1)
+	const a = Math.sin(dLat / 2) ** 2 +
+		Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2
+	return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+}
+
+// ===== WGS-84 → GCJ-02（同步纯数学，与 railway-map.html 同算法）=====
+// 线路数据有几万个点，不能走网络接口批量转换，这里本地算。
+const PI = 3.141592653589793
+const AA = 6378245.0
+const EE = 0.00669342162296594323
+function tLat(x, y) {
+	let r = -100 + 2 * x + 3 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x))
+	r += (20 * Math.sin(6 * x * PI) + 20 * Math.sin(2 * x * PI)) * 2 / 3
+	r += (20 * Math.sin(y * PI) + 40 * Math.sin(y / 3 * PI)) * 2 / 3
+	r += (160 * Math.sin(y / 12 * PI) + 320 * Math.sin(y * PI / 30)) * 2 / 3
+	return r
+}
+function tLng(x, y) {
+	let r = 300 + x + 2 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x))
+	r += (20 * Math.sin(6 * x * PI) + 20 * Math.sin(2 * x * PI)) * 2 / 3
+	r += (20 * Math.sin(x * PI) + 40 * Math.sin(x / 3 * PI)) * 2 / 3
+	r += (150 * Math.sin(x / 12 * PI) + 300 * Math.sin(x / 30 * PI)) * 2 / 3
+	return r
+}
+function wgs2gcj(lng, lat) {
+	const dl = tLat(lng - 105, lat - 35)
+	const dg = tLng(lng - 105, lat - 35)
+	const rd = lat / 180 * PI
+	let m = Math.sin(rd)
+	m = 1 - EE * m * m
+	const s = Math.sqrt(m)
+	const dLat = (dl * 180) / ((AA * (1 - EE)) / (m * s) * PI)
+	const dLng = (dg * 180) / (AA / s * Math.cos(rd) * PI)
+	return [lng + dLng, lat + dLat]
+}
+
+
+
+// ========== 全局状态（原 Vue data）==========
+var S = {
+  map: null,
+  mapReady: false,
+  initialLoading: true,
+  railLoading: false,
+  railDoneCount: 0,
+  railTotalCount: 33,
+  waitedSec: 0,
+  totalCount: 0,
+  visibleCount: 0,
+  refreshTime: '',
+  pickedNo: '',
+  pickedRail: null,
+  trains: {},
+  proj: null,
+  rect: null,
+  polling: false,
+  waitedTimer: null,
+  canvasEl: null,
+  ctx: null,
+  railCanvas: null,
+  railCtx: null,
+  rails: null,
+  redrawTimer: null,
+  hotspots: [],
+  tempXY: { x: 0, y: 0 }
+}
+
+// ========== 工具：API ==========
+function apiGetAllLocate() {
+  return fetch(API_BASE + '/allLocate').then(function (r) { return r.json() })
+}
+
+// ========== 返回 ==========
+S.goBack = function () {
+  if (IS_APP) {
+    // App 内嵌：通知外层返回
+    try { uni.postMessage && uni.postMessage({ data: { action: 'back' } }) } catch (e) {}
+  }
+  if (history.length > 1) history.back()
+  else location.href = '#/pages/home/home'
+}
+
+// ========== computed ==========
+var COMPUTED = {
+
+	// 路网下载进度百分比
+	railProgressPercent() {
+		if (!S.railTotalCount) return 0
+		const pct = Math.round((S.railDoneCount / S.railTotalCount) * 100)
+		return Math.max(0, Math.min(100, pct))
+	},
+	// 当前选中列车的实时数据（始终从 trains 里取，位置随刷新更新）
+	pickedTrain() {
+		if (!S.pickedNo) return null
+		const t = S.trains[S.pickedNo]
+		if (!t) return null
+		const m = /(\d{2}):(\d{2}):(\d{2})/.exec(String(t.time || ''))
+		return Object.assign({}, t, { updateText: m ? `${m[1]}:${m[2]}:${m[3]}` : '' })
+	}
+}
+
+// ========== 方法（挂到 S）==========
+
+			// ===== 地图初始化 =====
+	S.initMap = function() {
+				const loadAmap = () => new Promise((resolve, reject) => {
+					if (typeof window !== 'undefined' && window.AMap) { resolve(); return }
+					try {
+						window._AMapSecurityConfig = { securityJsCode: AMAP_SEC }
+					} catch (e) {}
+					const s = document.createElement('script')
+					s.src = 'https://webapi.amap.com/maps?v=2.0&key=' + encodeURIComponent(AMAP_KEY)
+					s.async = true
+					s.onload = resolve
+					s.onerror = () => reject(new Error(T('msg.amapLoadFailed')))
+					document.head.appendChild(s)
+				})
+
+				loadAmap().then(() => {
+					setTimeout(() => {
+						const el = document.getElementById('radarContainer')
+						if (!el) {
+							S.initialLoading = false
+							syncUI()
+					syncUI()
+							return
+						}
+						S.map = new window.AMap.Map('radarContainer', {
+							zoom: 5,
+							center: [116.39, 39.91],
+							mapStyle: 'amap://styles/fresh',
+							resizeEnable: true,
+							dragEnable: true,
+							scrollWheel: true,
+							touchZoom: true,
+							doubleClickZoom: true,
+							zoomEnable: true
+						})
+						S.setupCanvas()
+
+						// 地图移动/缩放结束后重绘；过程中先隐藏，避免错位画面
+						const hide = () => { if (S.canvasEl) S.canvasEl.style.visibility = 'hidden' }
+						const show = () => {
+							if (S.canvasEl) S.canvasEl.style.visibility = 'visible'
+							S.scheduleRedraw()
+						}
+						S.map.on('movestart', hide)
+						S.map.on('zoomstart', hide)
+						S.map.on('moveend', show)
+						S.map.on('zoomend', show)
+						// 点击地图选中最近列车
+						S.map.on('click', (e) => S.onMapTap(e))
+
+						if (S.map.on) {
+							S.map.on('complete', () => {
+								S.sizeCanvas()
+								S.redraw()
+							})
+						}
+						S.mapReady = true
+						// H5 端自行下载数据；App 端等原生层通过 radarBridge 注入
+						if (!IS_APP) S.startRadarFlow()
+					}, 0)
+				}).catch(() => {
+					S.initialLoading = false
+				})
+	}
+
+
+			/**
+			 * 启动主流程：先下载并解析路网（带进度条），完成后再发起列车定位请求并计时
+			 */
+	S.startRadarFlow = async function() {
+				// 路网与列车定位并行：
+				// 定位数据本身要 20–40 秒，没必要等路网画完才开始拉，
+				// 谁先回来谁先上屏，整体等待时间减半。
+				const railTask = S.loadRails().then(() => {
+					if (!S.map) return
+					S.drawRails()
+				}).catch(() => {})
+				S.startTimer()
+				await railTask
+	}
+
+			/**
+			 * 叠加层用原生 canvas。
+			 * uni-app 的 <canvas> 会被包成 <uni-canvas>，内层 canvas 由组件管理，
+			 * 直接 getContext 绘制会被丢弃，所以这里自己创建 canvas 挂到容器上。
+			 */
+	S.setupCanvas = function() {
+				const el = document.getElementById('radarContainer')
+				if (!el) return
+				// 线路层（底层）
+				const railCv = document.createElement('canvas')
+				railCv.style.cssText = 'position:absolute;top:0;left:0;pointer-events:none;z-index:9'
+				el.appendChild(railCv)
+				S.railCanvas = railCv
+				S.railCtx = railCv.getContext('2d')
+				// 列车层（上层）
+				const cv = document.createElement('canvas')
+				cv.style.cssText = 'position:absolute;top:0;left:0;pointer-events:none;z-index:10'
+				el.appendChild(cv)
+				S.canvasEl = cv
+				S.ctx = cv.getContext('2d')
+				S.sizeCanvas()
+				if (typeof window !== 'undefined' && window.addEventListener) {
+					S.onResize = () => { S.sizeCanvas(); S.redraw() }
+					window.addEventListener('resize', S.onResize)
+				}
+	}
+
+			// 让 canvas 与容器同尺寸并按 DPR 适配
+	S.sizeCanvas = function() {
+				const el = document.getElementById('radarContainer')
+				const cv = S.canvasEl
+				if (!el || !cv || !S.ctx) return
+				const r = el.getBoundingClientRect()
+				if (!r.width || !r.height) return
+				const dpr = window.devicePixelRatio || 1
+				S.rect = { width: r.width, height: r.height }
+				const dw = Math.round(r.width * dpr)
+				const dh = Math.round(r.height * dpr)
+				;[S.canvasEl, S.railCanvas].forEach(c => {
+					if (!c) return
+					c.style.width = r.width + 'px'
+					c.style.height = r.height + 'px'
+					if (c.width !== dw || c.height !== dh) { c.width = dw; c.height = dh }
+					c.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0)
+				})
+	}
+
+			/**
+			 * 双路并发加载全国铁路线路（各省 GeoJSON，WGS-84 → GCJ-02）
+			 */
+	S.loadRails = async function() {
+				const files = ['110000','120000','130000','140000','150000','210000','220000','230000',
+					'310000','320000','330000','340000','350000','360000','370000',
+					'410000','420000','430000','440000','450000','460000','500000',
+					'510000','520000','530000','540000','610000','620000','630000',
+					'640000','650000','810000','820000']
+				S.railTotalCount = files.length
+				S.railDoneCount = 0
+				S.railLoading = true
+
+				const base = GEO_BASE
+				const lines = []
+				let cursor = 0
+				// 33 个省文件，2 路并发要等一分多钟；提到 6 路能压到十几秒
+				const CONCURRENCY = 6
+
+				const worker = async () => {
+					while (cursor < files.length) {
+						if (!S.map) return
+						const f = files[cursor++]
+						let feats = null
+						try {
+							const r = await fetch(base + f + '.geojson')
+							if (r.ok) {
+								const gj = await r.json()
+								feats = (gj && gj.features) || null
+							}
+						} catch (e) {}
+
+						if (feats && S.map) {
+							await S.parseRailFeatures(feats, lines)
+						}
+						S.railDoneCount++
+						syncUI()
+						await new Promise(r => setTimeout(r, 0))
+					}
+				}
+
+				try {
+					await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()))
+					S.rails = lines
+				} finally {
+					S.railLoading = false
+				syncUI()
+				}
+	}
+
+			/** 解析一省铁路要素（内部分批让出主线程），把折线追加到 lines */
+	S.parseRailFeatures = async function(feats, lines) {
+				for (let fi = 0; fi < feats.length; fi++) {
+					const ft = feats[fi]
+					// 每 400 个要素让出一次主线程：单省可达数万要素，
+					// 一次性同步转换会让 UI 明显卡顿
+					if (fi && fi % 400 === 0) await new Promise(r => setTimeout(r, 0))
+					if (!ft.geometry || !ft.geometry.coordinates) continue
+					const p = ft.properties || {}
+					// 只要国铁，跳过地铁/轻轨等
+					if (p.fclass !== 'rail') continue
+					for (const pts of ft.geometry.coordinates) {
+						if (!pts || pts.length < 2) continue
+						// 抽稀：全国路网原始顶点上百万，逐个做 WGS→GCJ 转换
+						// 是首屏卡住的主因。雷达最多看省级尺度，隔点取样
+						// 肉眼几乎无差别，解析量却能降一个数量级。
+						const step = pts.length > 400 ? Math.ceil(pts.length / 400) : 1
+						const flat = []
+						for (let i = 0; i < pts.length; i += step) {
+							const pt = pts[i]
+							const lng = pt[0]
+							const lat = pt[1]
+							// 只处理中国范围内的点，境外点不做偏移
+							if (lng > 73 && lng < 135 && lat > 3 && lat < 54) {
+								const g = wgs2gcj(lng, lat)
+								flat.push(g[0], g[1])
+							} else {
+								flat.push(lng, lat)
+							}
+						}
+						// 抽稀后别把终点丢了，否则线路末端会缺一截
+						const lastPt = pts[pts.length - 1]
+						if (step > 1 && lastPt) {
+							const g = wgs2gcj(lastPt[0], lastPt[1])
+							flat.push(g[0], g[1])
+						}
+						if (flat.length < 4) continue
+						lines.push({ name: normalizeRailName(p.name), rawName: p.name || '', flat })
+					}
+				}
+	}
+
+			/** 绘制线路层：视野外线段快速裁剪跳过 */
+	S.drawRails = function() {
+				const g = S.railCtx
+				if (!g || !S.rect || !S.rails || !S.rails.length) return
+				S.refreshProjection()
+				if (!S.proj) return
+				const W = S.rect.width, H = S.rect.height
+				g.clearRect(0, 0, W + 1, H + 1)
+				g.beginPath()
+				for (const line of S.rails) {
+					const flat = line.flat
+					let pen = false
+					for (let i = 0; i < flat.length; i += 2) {
+						const xy = S.projectTo(flat[i], flat[i + 1])
+						if (!xy) continue
+						const x = xy.x, y = xy.y
+						if (x < -PAD || x > W + PAD || y < -PAD || y > H + PAD) { pen = false; continue }
+						if (pen) g.lineTo(x, y)
+						else { g.moveTo(x, y); pen = true }
+					}
+				}
+				g.strokeStyle = 'rgba(60,120,200,0.55)'
+				g.lineWidth = 1
+				g.stroke()
+	}
+
+			// ===== 数据 =====
+	S.loadLocate = async function() {
+				// 首次加载时启动秒表
+				if (S.initialLoading) S.startWaited()
+				try {
+					const res = await apiGetAllLocate()
+					if (!res || !res.trains) {
+						return
+					}
+					// 先断开旧引用再赋值，避免新旧两份 3.7MB 数据同时驻留
+					const total = res.total || Object.keys(res.trains).length
+					S.trains = res.trains
+					S.totalCount = total
+					S.refreshTime = res.time || ''
+					S.redraw()
+				} catch (e) {
+				} finally {
+					S.initialLoading = false
+					S.stopWaited()
+					syncUI()
+				}
+	}
+
+	S.startWaited = function() {
+				if (S.waitedTimer) return
+				S.waitedSec = 0
+				S.waitedTimer = setInterval(() => { S.waitedSec++ }, 1000)
+	}
+	S.stopWaited = function() {
+				if (S.waitedTimer) { clearInterval(S.waitedTimer); S.waitedTimer = null }
+	}
+
+			/**
+			 * 串行刷新：一个请求返回后立刻发下一个，不设固定间隔。
+			 * 相比 setInterval，不会因为请求比间隔慢而堆积并发，
+			 * 也不会在请求很快时白等。
+			 */
+	S.startTimer = function() {
+				S.stopTimer()
+				S.polling = true
+				S.pollLoop()
+	}
+	S.pollLoop = async function() {
+				// 请求返回即立刻发下一个，不设任何间隔
+				while (S.polling) {
+					await S.loadLocate()
+				}
+	}
+	S.stopTimer = function() {
+				S.polling = false
+	}
+	S.cleanup = function() {
+				S.stopTimer()
+				S.stopWaited()
+				if (S.redrawTimer) { clearTimeout(S.redrawTimer); S.redrawTimer = null }
+				if (S.onResize && typeof window !== 'undefined' && window.removeEventListener) {
+					window.removeEventListener('resize', S.onResize)
+				}
+				if (S.map) {
+					try { S.map.destroy() } catch (e) {}
+					S.map = null
+				}
+	}
+
+			// ===== 投影 =====
+			/**
+			 * 纯数学 Web Mercator 投影。
+			 * 1.5 万个点若走 AMap.LngLat / Pixel 会创建等量对象，重绘必卡，
+			 * 这里只做数值运算。
+			 */
+	S.refreshProjection = function() {
+				if (!S.map || !S.rect) { S.proj = null; return }
+				try {
+					const c = S.map.getCenter()
+					const z = S.map.getZoom()
+					const scale = 256 * Math.pow(2, z)
+					let sinLat = Math.sin(c.getLat() * Math.PI / 180)
+					if (sinLat > 0.9999) sinLat = 0.9999
+					if (sinLat < -0.9999) sinLat = -0.9999
+					const cX = (c.getLng() + 180) / 360 * scale
+					const cY = (0.5 - Math.log((1 + sinLat) / (1 - sinLat)) / (4 * Math.PI)) * scale
+					S.proj = {
+						scale, cX, cY,
+						ox: S.rect.width / 2,
+						oy: S.rect.height / 2
+					}
+				} catch (e) {
+					S.proj = null
+				}
+	}
+
+			// 经纬度 → 画布坐标（结果写入复用对象，避免创建大量临时对象）
+	S.projectTo = function(lng, lat) {
+				const p = S.proj
+				if (!p) return null
+				let sinLat = Math.sin(lat * Math.PI / 180)
+				if (sinLat > 0.9999) sinLat = 0.9999
+				if (sinLat < -0.9999) sinLat = -0.9999
+				const x = p.ox + ((lng + 180) / 360 * p.scale - p.cX)
+				const y = p.oy + ((0.5 - Math.log((1 + sinLat) / (1 - sinLat)) / (4 * Math.PI)) * p.scale - p.cY)
+				if (!isFinite(x) || !isFinite(y)) return null
+				S.tempXY.x = x
+				S.tempXY.y = y
+				return S.tempXY
+	}
+
+			/**
+			 * 列车位置统一转成 GCJ-02。
+			 *
+			 * 接口的坐标系按状态不同：
+			 *   running / stopping  → WGS-84（线路插值点）
+			 *   not_departed / arrived → GCJ-02（直接在车站的坐标）
+			 * 统一在这里转换，绘制与命中判定都走这个函数。
+			 */
+	S.posToGcj = function(t) {
+				const p = t.position
+				const lng = Number(p.lng)
+				const lat = Number(p.lat)
+				// 已在站（未发车 / 停站 / 已到达）的坐标直接取车站坐标，已是 GCJ-02
+				if (t.status === 'not_departed' || t.status === 'stopping' || t.status === 'arrived') {
+					return [lng, lat]
+				}
+				// 行车中的线路插值点是 WGS-84
+				if (lng > 73 && lng < 135 && lat > 3 && lat < 54) return wgs2gcj(lng, lat)
+				return [lng, lat]
+	}
+
+	S.scheduleRedraw = function() {
+				if (S.redrawTimer) return
+				S.redrawTimer = setTimeout(() => {
+					S.redrawTimer = null
+					S.redraw()
+				}, 16)
+	}
+
+			/**
+			 * 绘制全部列车点：视野外（含 PAD 外扩）直接跳过，不参与绘制。
+			 * 三种状态分色，先分组再批量 arc，减少状态切换。
+			 */
+	S.redraw = function() {
+				syncPanels()
+				const g = S.ctx
+				if (!g || !S.map || !S.rect) return
+				S.refreshProjection()
+				if (!S.proj) return
+				g.clearRect(0, 0, S.rect.width + 1, S.rect.height + 1)
+
+				const W = S.rect.width
+				const H = S.rect.height
+				const list = S.trains || {}
+				let visible = 0
+				const running = []
+				const stopping = []
+				const other = []
+				const spots = []
+
+				for (const k in list) {
+					const t = list[k]
+					const pos = t && t.position
+					if (!pos) continue
+					const ll = S.posToGcj(t)
+					const xy = S.projectTo(ll[0], ll[1])
+					if (!xy) continue
+					const x = xy.x
+					const y = xy.y
+					if (x < -PAD || x > W + PAD || y < -PAD || y > H + PAD) continue
+					visible++
+					spots.push({ x, y, n: t.train })
+					const st = t.status
+					if (st === 'running') running.push({ x, y })
+					else if (st === 'stopping') stopping.push({ x, y })
+					else other.push({ x, y })
+				}
+				S.visibleCount = visible
+				S.drawRails()
+				// 供点击命中使用（只保留视野内的，数量可控）
+				S.hotspots = spots
+
+				const paint = (arr, color, radius) => {
+					if (!arr.length) return
+					g.beginPath()
+					for (let i = 0; i < arr.length; i++) {
+						const p = arr[i]
+						g.moveTo(p.x + radius, p.y)
+						g.arc(p.x, p.y, radius, 0, Math.PI * 2)
+					}
+					g.fillStyle = color
+					g.fill()
+				}
+
+				// 未发车 / 已到达：小灰点
+				paint(other, 'rgba(142,142,147,0.7)', 2)
+				// 停站中：橙色
+				paint(stopping, 'rgba(255,149,0,0.9)', 2.6)
+				// 运行中：主题蓝
+				paint(running, '#007AFF', 3)
+
+				// 选中列车高亮
+				const sel = S.trains[S.pickedNo]
+				if (sel && sel.position) {
+					const sll = S.posToGcj(sel)
+					const xy = S.projectTo(sll[0], sll[1])
+					if (xy && xy.x > -PAD && xy.x < W + PAD && xy.y > -PAD && xy.y < H + PAD) {
+						g.beginPath()
+						g.arc(xy.x, xy.y, 9, 0, Math.PI * 2)
+						g.fillStyle = 'rgba(0,122,255,0.16)'
+						g.fill()
+						g.beginPath()
+						g.arc(xy.x, xy.y, 4.5, 0, Math.PI * 2)
+						g.fillStyle = '#007AFF'
+						g.fill()
+						g.lineWidth = 2
+						g.strokeStyle = '#fff'
+						g.stroke()
+					}
+				}
+	}
+
+			// ===== 交互 =====
+			/**
+			 * 点击线路：先找命中的线路（点到线段距离 < 8px），
+			 * 优先于列车（列车点更小、更精确）。
+			 * @returns {Object|null} 命中的线路
+			 */
+	S.hitRail = function(tx, ty) {
+				if (!S.rails || !S.proj) return null
+				const W = S.rect.width, H = S.rect.height
+				let best = null
+				let bestD = 8 * 8
+				for (const line of S.rails) {
+					const flat = line.flat
+					let px = 0, py = 0, has = false
+					for (let i = 0; i < flat.length; i += 2) {
+						const xy = S.projectTo(flat[i], flat[i + 1])
+						if (!xy) continue
+						const x = xy.x, y = xy.y
+						if (!has) { px = x; py = y; has = true; continue }
+						// 线段快速剔除
+						if (Math.max(px, x) < -8 || Math.min(px, x) > W + 8) { px = x; py = y; continue }
+						if (Math.max(py, y) < -8 || Math.min(py, y) > H + 8) { px = x; py = y; continue }
+						// 点到线段距离的平方
+						const dx = x - px, dy = y - py
+						const len2 = dx * dx + dy * dy
+						let t2 = len2 > 0 ? ((tx - px) * dx + (ty - py) * dy) / len2 : 0
+						t2 = t2 < 0 ? 0 : (t2 > 1 ? 1 : t2)
+						const qx = px + t2 * dx, qy = py + t2 * dy
+						const d = (tx - qx) * (tx - qx) + (ty - qy) * (ty - qy)
+						if (d < bestD) { bestD = d; best = line }
+						px = x; py = y
+					}
+				}
+				return best
+	}
+
+			/**
+			 * 从点中的那条线段出发，沿端点连通性做 BFS，累加联通部分的长度。
+			 *
+			 * 规则：只走「名字相同」的线段。未命名段的名字为空串，
+			 * 因此点中未命名段时，就求空名这一类里与它连通的总长，与命名线路互不干扰。
+			 *
+			 * 不按名字全图累加的原因：复线（上下行）同名，全图会把两条轨都算进去。
+			 * 实测京广高速铁路两条完整轨各 2098km，全图累加 4196km。
+			 */
+	S.railLengthKm = function(startLine) {
+				if (!startLine || !S.rails) return 0
+				const name = startLine.name
+				// 同名线段（未命名段 name 为 ''，归为一类）
+				const pool = S.rails.filter(l => l.name === name)
+				if (!pool.length) return 0
+
+				// 端点量化到 1e5（约 1m）建索引，3×3 邻域消除格边界效应
+				const Q = 1e5
+				const endMap = new Map()
+				for (const line of pool) {
+					for (const e of S._railEnds(line.flat)) {
+						const k = Math.round(e[0] * Q) + ',' + Math.round(e[1] * Q)
+						if (!endMap.has(k)) endMap.set(k, [])
+						endMap.get(k).push(line)
+					}
+				}
+
+				const visited = new Set()
+				const queue = [startLine]
+				let total = 0
+
+				while (queue.length) {
+					const line = queue.shift()
+					if (visited.has(line)) continue
+					visited.add(line)
+					total += S._railSegLen(line.flat)
+
+					for (const e of S._railEnds(line.flat)) {
+						const cx = Math.round(e[0] * Q)
+						const cy = Math.round(e[1] * Q)
+						for (let dx = -1; dx <= 1; dx++) {
+							for (let dy = -1; dy <= 1; dy++) {
+								const arr = endMap.get((cx + dx) + ',' + (cy + dy))
+								if (!arr) continue
+								for (const ln of arr) {
+									if (visited.has(ln)) continue
+									// 精确校验：1e5 取整最远可容 ~2.2m，复线间距 4.83m 必须排除
+									let ok = false
+									for (const ej of S._railEnds(ln.flat)) {
+										if (haversine(e[0], e[1], ej[0], ej[1]) <= RAIL_REACH_M) { ok = true; break }
+									}
+									if (ok) queue.push(ln)
+								}
+							}
+						}
+					}
+				}
+				return total / 1000
+	}
+
+			/** 线段两个端点 */
+	S._railEnds = function(flat) {
+				const n = flat.length
+				return [
+					[flat[0], flat[1]],
+					[flat[n - 2], flat[n - 1]]
+				]
+	}
+
+			/** 线段长度（米） */
+	S._railSegLen = function(flat) {
+				let m = 0
+				for (let i = 0; i + 3 < flat.length; i += 2) {
+					m += haversine(flat[i], flat[i + 1], flat[i + 2], flat[i + 3])
+				}
+				return m
+	}
+
+			// 点地图选中最近的列车（30px 内）
+	S.onMapTap = function(e) {
+				if (!e) return
+				const ll = e.lnglat
+				if (!ll) return
+				const lng = ll.getLng ? ll.getLng() : ll.lng
+				const lat = ll.getLat ? ll.getLat() : ll.lat
+				S.refreshProjection()
+				const target = S.projectTo(lng, lat)
+				if (!target) return
+				const tx = target.x
+				const ty = target.y
+
+				// 先判断是否点在线路上（线路比列车点细，优先判定）
+				const rail = S.hitRail(tx, ty)
+				if (rail) {
+					S.pickedRail = {
+						name: rail.name || '未命名铁路',
+						km: S.railLengthKm(rail)
+					}
+					S.pickedNo = ''
+					S.redraw()
+					return
+				}
+				S.pickedRail = null
+
+				let best = null
+				let bestD = 30 * 30
+				const spots = S.hotspots || []
+				for (let i = 0; i < spots.length; i++) {
+					const s = spots[i]
+					const d = (s.x - tx) * (s.x - tx) + (s.y - ty) * (s.y - ty)
+					if (d < bestD) { bestD = d; best = s }
+				}
+				if (best) {
+					S.pickedNo = best.n
+					S.redraw()
+				}
+	}
+	S.closeRail = function() {
+				S.pickedRail = null
+				S.redraw()
+	}
+	S.closePicked = function() {
+				S.pickedNo = ''
+				S.redraw()
+	}
+
+			// ===== 格式化 =====
+	S.hhmm = function(s) {
+				const m = /(\d{2}):(\d{2})/.exec(String(s || ''))
+				return m ? `${m[1]}:${m[2]}` : '—'
+	}
+	S.hhmmss = function(s) {
+				const m = /(\d{2}):(\d{2}):(\d{2})/.exec(String(s || ''))
+				return m ? `${m[1]}:${m[2]}:${m[3]}` : ''
+	}
+	S.statusLabel = function(s) {
+				if (s === 'running') return T('msg.running')
+				if (s === 'stopping') return T('msg.stopping')
+				if (s === 'arrived') return T('msg.arrived')
+				if (s === 'not_departed') return T('msg.notDeparted')
+				return s || T('msg.unknown')
+	}
+	S.routeText = function(t) {
+				if (!t) return ''
+				if (t.from_station && t.to_station) return `${t.from_station} → ${t.to_station}`
+				if (t.station) return '位于' + t.station
+				return ''
+	}
+
+/**
+ * 详情面板 → DOM
+ *
+ * 原 Vue 版由模板自动绑定，迁移后必须手动更新。
+ * 点中列车/线路时调用。
+ */
+function syncPanels() {
+  // ---- 列车详情 ----
+  var tp = document.getElementById('trainPanel')
+  if (tp) {
+    var t = S.pickedNo && S.trains ? S.trains[S.pickedNo] : null
+    if (t) {
+      tp.classList.add('show')
+      var set = function (id, v) {
+        var el = document.getElementById(id)
+        if (el) el.textContent = v
+      }
+      set('trainTitle', t.train || S.pickedNo)
+      set('trainStatus', S.statusLabel ? S.statusLabel(t.status) : (t.status || '—'))
+      set('trainRoute', S.routeText ? (S.routeText(t) || '—') : '—')
+      set('trainSpeed', t.speed_kmh != null ? t.speed_kmh + ' km/h' : '—')
+    } else {
+      tp.classList.remove('show')
+    }
+  }
+
+  // ---- 线路详情 ----
+  var rp = document.getElementById('railPanel')
+  if (rp) {
+    var r = S.pickedRail
+    if (r) {
+      rp.classList.add('show')
+      var set2 = function (id, v) {
+        var el = document.getElementById(id)
+        if (el) el.textContent = v
+      }
+      set2('railTitle', r.name || '线路')
+      set2('railType', '铁路')
+      set2('railLen', (r.km != null ? r.km.toFixed(1) : '—') + ' km')
+    } else {
+      rp.classList.remove('show')
+    }
+  }
+}
+
+// ========== 原生注入桥（App 端）==========
+/**
+ * App 端 web-view 加载的是本地文件（file:// 或 app://），
+ * 直接 fetch https 接口会被 CORS 拦截。
+ * 因此由原生层（train-radar.vue）负责下载数据，再通过
+ * webview.evalJS() 注入进来，绕开跨域限制。
+ *
+ * H5 端同源部署，直接 fetch 即可，不走这里。
+ */
+window.radarBridge = {
+  /** 注入一个省的路网要素（原生下载后调用） */
+  addRailFeatures: function (features, doneCount, totalCount) {
+    try {
+      if (typeof totalCount === 'number') S.railTotalCount = totalCount
+      S.railLoading = true
+      S.initialLoading = true
+      if (doneCount != null) S.railDoneCount = doneCount
+      if (!S._railLines) S._railLines = []
+      if (features && features.length) {
+        S.parseRailFeatures(features, S._railLines)
+      }
+      syncUI()
+    } catch (e) { console.warn('[radar] addRailFeatures', e) }
+  },
+
+  /** 路网注入完毕：绘制 */
+  finishRails: function () {
+    try {
+      S.rails = S._railLines || []
+      S.railLoading = false
+      S.initialLoading = false
+      if (S.map) S.drawRails()
+      syncUI()
+    } catch (e) { console.warn('[radar] finishRails', e) }
+  },
+
+  /** 注入列车位置（原生下载后调用） */
+  setTrains: function (trainsObj, total, timeStr) {
+    try {
+      S.trains = trainsObj || {}
+      S.totalCount = total || Object.keys(S.trains).length
+      S.refreshTime = timeStr || ''
+      S.initialLoading = false
+      S.stopWaited()
+      S.redraw()
+      syncUI()
+    } catch (e) { console.warn('[radar] setTrains', e) }
+  },
+
+  /** 平台标识：App 端不再自行 fetch */
+  setEmbeddedApp: function () {
+    S._isApp = true
+  }
+}
+
+// ========== 启动 ==========
+function boot() {
+  syncUI()
+  // App 端（IS_APP=1）不自行 fetch，等原生层注入
+  if (!IS_APP) {
+    S.initMap()
+  } else {
+    S._isApp = true
+    S.initMap()
+  }
+}
+window.addEventListener('DOMContentLoaded', boot)
+</script>
+</body>
+</html>

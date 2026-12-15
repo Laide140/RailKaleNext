@@ -145,10 +145,11 @@ export function updateTabBarText() {
 	// #ifdef H5 || APP-PLUS
 	try {
 		// 2.0：首页 / 设置 / 关于
+		// 顺序与 pages.json 的 tabBar.list 保持一致（首页 / 关于 / 设置）
 		const items = [
 			{ index: 0, key: 'tabbar.home', icon: 'static/home.png', active: 'static/home-active.png' },
-			{ index: 1, key: 'tabbar.settings', icon: 'static/gear.png', active: 'static/gear-active.png' },
-			{ index: 2, key: 'tabbar.about', icon: 'static/logo.png', active: 'static/logo-active.png' }
+			{ index: 1, key: 'tabbar.about', icon: 'static/logo.png', active: 'static/logo-active.png' },
+			{ index: 2, key: 'tabbar.settings', icon: 'static/gear.png', active: 'static/gear-active.png' }
 		]
 		for (const it of items) {
 			uni.setTabBarItem({

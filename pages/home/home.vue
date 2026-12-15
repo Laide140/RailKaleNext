@@ -4,6 +4,9 @@
 		<!-- 新版本提示条：识别到新版本后常驻顶部，不自动关闭（仅 App） -->
 		<update-bar />
 
+		<!-- 强制更新遮罩：命中强推时整屏接管，自动下载并安装 -->
+		<app-force-update />
+
 		<!-- 通知条：点击查看全文 -->
 
 		<!-- 顶部搜索框：输入车次或车站，边输入边给候选 -->
@@ -118,6 +121,9 @@
 
 		<app-toast ref="toast" />
 		<app-modal ref="modal" />
+
+		<!-- 备案号：H5 显示 h5_beian_number，App 显示 beian_number -->
+		<app-beian />
 	</view>
 </template>
 
@@ -130,8 +136,10 @@
 	import { preselectTrain } from '@/service/api.js'
 	import { shouldShowSplash } from '@/common/splash.js'
 	import pkg from '@/package.json'
+	import AppForceUpdate from '@/components/app-force-update/app-force-update.vue'
 
 	export default {
+		components: { AppForceUpdate },
 		/**
 		 * 首页兜底：正常情况下 pages.json 第一页是开屏页，
 		 * 但 tabBar 切换、reLaunch 等路径会直接落到首页，

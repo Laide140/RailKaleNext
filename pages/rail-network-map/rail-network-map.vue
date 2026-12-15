@@ -1,8 +1,9 @@
 <template>
-	<view class="page" :style="themeStyle">
-
+	<!-- Vue2 要求单一根节点；web-view 放最前面，其余元素在其后浮起 -->
+	<view class="map-page" :style="themeStyle">
 		<web-view :src="mapUrl"></web-view>
-		<!-- 自绘返回键：App 端 web-view 会盖住原生导航栏，必须页面内提供 -->
+
+		<!-- 自绘返回键 -->
 		<view class="nav-back" :style="{ top: (statusBarHeight + 8) + 'px' }" @tap="goBack">
 			<i class="fas fa-chevron-left"></i>
 			<text class="nav-back-text">{{ $t('feature.railNetworkMap') }}</text>
@@ -11,7 +12,7 @@
 			<text class="badge-province">{{ loadingText }}</text>
 		</view>
 		<app-modal ref="modal" />
-		</view>
+	</view>
 </template>
 
 <script>
@@ -246,7 +247,7 @@ export default {
 </script>
 
 <style lang="scss">
-	.page { width: 100%; height: 100vh; overflow: hidden; position: relative; }
+	.map-page { width: 100%; height: 100vh; overflow: hidden; position: relative; }
 	web-view { width: 100%; height: 100%; }
 
 	/* 自绘返回键：悬浮在 web-view 之上 */

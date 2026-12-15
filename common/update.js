@@ -161,6 +161,52 @@ export async function checkNewVersion() {
 	return best
 }
 
+/**
+ * 检查是否有「强制更新」
+ *
+ * 版本列表新增 strongPush 字段：
+ *   'no'        不强推
+ *   '<平台>'    该平台需要强制更新（如 'android' / 'ios'）
+ *
+ * 命中条件（全部满足）：
+ *   ① 非 H5 环境（浏览器里没法装包，强推没意义）
+ *   ② 当前平台 === strongPush
+ *   ③ 该版本 ver > 当前 versionCode
+ *   ④ 该端有可用的安装包地址
+ *
+ * 命中多个时取版本号最高的一个。
+ *
+ * @returns {Promise<object|null>} 需要强推的版本信息，不需要则 null
+ */
+export async function checkForceUpdate() {
+	// #ifdef H5
+	return null
+	// #endif
+	// #ifndef H5
+	if (!isUpdateSupported()) return null
+	const platform = currentPlatform()
+	if (!platform) return null
+
+	let list = []
+	try { list = await loadUpdateList() } catch (e) { return null }
+
+	const cur = currentVersionCode()
+	let best = null
+	for (const it of list) {
+		const sp = String((it && it.strongPush) || 'no').trim().toLowerCase()
+		if (!sp || sp === 'no') continue
+		// strongPush 可能是单平台名，也可能逗号分隔
+		const targets = sp.split(/[,，\s]+/).filter(Boolean)
+		if (targets.indexOf(platform) < 0) continue
+		const ver = typeof it.ver === 'number' ? it.ver : 0
+		if (ver <= cur) continue
+		if (!installUrl(it)) continue
+		if (!best || ver > best.ver) best = it
+	}
+	return best
+	// #endif
+}
+
 // ────────────────────────── 下载与安装 ──────────────────────────
 
 function isRunning() {
