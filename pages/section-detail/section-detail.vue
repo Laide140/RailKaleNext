@@ -305,14 +305,15 @@
 		position: fixed;
 		left: 0;
 		right: 0;
-		bottom: 0;
+		bottom: 2px;
 		z-index: 90;
 		pointer-events: none;
 	}
 
 	.floatbar-wrap {
 		flex-shrink: 0;
-		padding: 0 12px 12px;
+		/* 底部多留 24px 给备案号，避免两者重叠 */
+		padding: 0 12px 24px;
 		display: flex;
 		justify-content: center;
 	}

@@ -981,20 +981,29 @@ window.radarBridge = {
       if (doneCount != null) S.railDoneCount = doneCount
       if (!S._railLines) S._railLines = []
       if (features && features.length) {
-        S.parseRailFeatures(features, S._railLines)
+        // parseRailFeatures 是 async（内部会 await 让出主线程），
+        // 必须记下 Promise，等 finishRails 时统一等完，否则 rails 会是半成品
+        if (!S._parseTasks) S._parseTasks = []
+        S._parseTasks.push(S.parseRailFeatures(features, S._railLines))
       }
       syncUI()
     } catch (e) { console.warn('[radar] addRailFeatures', e) }
   },
 
-  /** 路网注入完毕：绘制 */
+  /** 路网注入完毕：等所有省解析完成后再绘制 */
   finishRails: function () {
     try {
-      S.rails = S._railLines || []
-      S.railLoading = false
-      S.initialLoading = false
-      if (S.map) S.drawRails()
-      syncUI()
+      var tasks = S._parseTasks || []
+      S._parseTasks = []
+      Promise.all(tasks).then(function () {
+        try {
+          S.rails = S._railLines || []
+          S.railLoading = false
+          S.initialLoading = false
+          if (S.map) S.drawRails()
+          syncUI()
+        } catch (e) { console.warn('[radar] finishRails(inner)', e) }
+      }).catch(function (e) { console.warn('[radar] finishRails', e) })
     } catch (e) { console.warn('[radar] finishRails', e) }
   },
 
@@ -1020,12 +1029,14 @@ window.radarBridge = {
 // ========== 启动 ==========
 function boot() {
   syncUI()
-  // App 端（IS_APP=1）不自行 fetch，等原生层注入
-  if (!IS_APP) {
-    S.initMap()
-  } else {
-    S._isApp = true
-    S.initMap()
+  S.initMap()
+  // App 端：通知原生层「已就绪」，可以开始注入数据了
+  if (IS_APP) {
+    try {
+      uni.postMessage({ data: { action: 'ready' } })
+    } catch (e) {
+      // 非 uni 环境（浏览器直接打开）时忽略
+    }
   }
 }
 window.addEventListener('DOMContentLoaded', boot)

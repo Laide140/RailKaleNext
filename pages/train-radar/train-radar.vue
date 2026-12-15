@@ -1,7 +1,7 @@
 <template>
 	<!-- Vue2 要求单一根节点；web-view 放最前面，返回键在其后浮起 -->
 	<view class="radar-page">
-		<web-view v-if="radarUrl" :src="radarUrl"></web-view>
+		<web-view v-if="radarUrl" :src="radarUrl" @message="onPageMessage"></web-view>
 
 		<!-- 返回键：写在 web-view 之后才能浮在其上 -->
 		<view class="nav-back" :style="{ top: (statusBarHeight + 8) + 'px' }" @tap="goBack">
@@ -41,6 +41,7 @@
 			return {
 				radarUrl: '',
 				statusBarHeight: 0,
+				_pageReady: false,
 			}
 		},
 		onLoad() {
@@ -106,6 +107,32 @@
 				})
 			},
 
+			/** 页面发来消息（HTML 里 boot 完成后会发 ready） */
+			onPageMessage(e) {
+				try {
+					const d = e && e.detail ? e.detail.data : null
+					const arr = Array.isArray(d) ? d : (d ? [d] : [])
+					for (const it of arr) {
+						if (it && it.action === 'ready') this._pageReady = true
+					}
+				} catch (err) {}
+			},
+
+			/** 等页面发来 ready（最长 8 秒） */
+			waitPageReady() {
+				const self = this
+				return new Promise(function (resolve) {
+					let t = 0
+					function tick() {
+						if (self._pageReady) { resolve(true); return }
+						t += 200
+						if (t >= 8000) { resolve(false); return }
+						setTimeout(tick, 200)
+					}
+					tick()
+				})
+			},
+
 			/** 执行注入脚本 */
 			inject(wv, code) {
 				if (!wv || !wv.evalJS) { console.warn('[雷达] ' + 'inject: webview 不可用'); return false }
@@ -124,6 +151,10 @@
 				console.warn('[雷达] ' + 'startFeed 开始')
 				const wv = await this.waitWebView()
 				if (!wv) { console.warn('[雷达] ' + 'webview 未就绪，终止'); return }
+				// 等页面脚本执行完（radarBridge 定义好）再注入，
+				// 否则 evalJS 打在空窗口上会报 ReferenceError 而静默失败
+				const ready = await this.waitPageReady()
+				if (!ready) { console.warn('[雷达] ' + '页面未发来 ready，仍尝试注入') }
 				console.warn('[雷达] ' + '拿到 webview，开始下载路网')
 
 				const geoBase = getApiBase('getTrainTimeTable/railway/index.php') + '/getTrainTimeTable/railway/'
@@ -145,9 +176,9 @@
 						done++
 					}
 				}
-				console.warn('[雷达] ' + '路网下载完毕，共尝试 ' + done + ' 个省')
 				await Promise.all(Array.from({ length: 6 }, () => worker()))
 				if (!this._alive) return
+				console.warn('[雷达] ' + '路网下载完毕，共 ' + done + ' 个省')
 				console.warn('[雷达] ' + '注入 finishRails → ' + this.inject(wv, 'radarBridge.finishRails()'))
 
 				// ② 列车定位
