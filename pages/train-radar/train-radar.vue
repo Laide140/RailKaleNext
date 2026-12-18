@@ -13,6 +13,7 @@
 </template>
 
 <script>
+	import pageAsComponent from '@/common/page-as-component.js'
 	import { t as $t } from '@/common/i18n.js'
 	import { getKey } from '@/common/keys.js'
 	import { getApiBase } from '@/service/api.js'
@@ -36,7 +37,7 @@
 	 *   ② 下载全量列车定位
 	 *   ③ 通过 webview.evalJS 调用 radarBridge 注入
 	 */
-	export default {
+	export default pageAsComponent({
 		data() {
 			return {
 				radarUrl: '',
@@ -52,17 +53,19 @@
 
 			const key = getKey('amap_js')
 			const sec = getKey('amap_sec')
-			const q = '?app=1&key=' + encodeURIComponent(key) + '&sec=' + encodeURIComponent(sec)
+			const qs = 'key=' + encodeURIComponent(key) + '&sec=' + encodeURIComponent(sec)
 
 			// #ifdef APP-PLUS
-			this.radarUrl = '/static/radar.html' + q
+			// App 端：HTML 不自己 fetch（file:// 会被 CORS 拦），由原生层下载后注入
+			this.radarUrl = '/static/radar.html?app=1&' + qs
 			this.$nextTick(() => {
 				console.warn('[雷达] ' + 'onLoad 完成, url=' + this.radarUrl.slice(0, 60))
 				this.startFeed()
 			})
 			// #endif
 			// #ifndef APP-PLUS
-			this.radarUrl = new URL('static/radar.html', document.baseURI).href + q
+			// H5 端：同源部署，HTML 自己 fetch（不带 app=1）
+			this.radarUrl = new URL('static/radar.html', document.baseURI).href + '?' + qs
 			// #endif
 		},
 		onUnload() {
@@ -210,7 +213,7 @@
 				})
 			}
 		}
-	}
+	})
 </script>
 
 <style lang="scss">

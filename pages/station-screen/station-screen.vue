@@ -36,6 +36,12 @@
 			</view>
 		</view>
 
+		<!-- 检票时间提示：来自接口 leadMinutes / stopLeadMinutes -->
+		<view class="lead-tip" v-if="list.length > 0 && leadMinutes != null && stopLeadMinutes != null">
+			<text class="lead-item">提前{{ fmtLead(leadMinutes) }}分钟开始检票</text>
+			<text class="lead-item">发车前{{ fmtLead(stopLeadMinutes) }}分钟停止检票</text>
+		</view>
+
 		<view class="empty-state" v-if="list.length === 0 && !loading">
 			<text>{{ $t('station.screenPlaceholder') }}</text>
 		</view>
@@ -55,10 +61,18 @@
 			return {
 				stationCode: '',
 				loading: false,
-				list: []
+				list: [],
+				leadMinutes: null,
+				stopLeadMinutes: null
 			}
 		},
 		methods: {
+			/** 分钟数格式化：整数去掉小数位（6.5 → 6.5，6.0 → 6） */
+			fmtLead(v) {
+				const n = Number(v)
+				if (!isFinite(n)) return String(v)
+				return Math.round(n * 10) / 10 % 1 === 0 ? String(Math.round(n)) : String(Math.round(n * 10) / 10)
+			},
 			statusClass(code) {
 				const map = {
 					'ON_TIME': 'on-time',
@@ -82,6 +96,8 @@
 					const res = await getStationBigScreen(telecode)
 					if (res.success && res.data) {
 						this.list = res.data
+						this.leadMinutes = res.leadMinutes
+						this.stopLeadMinutes = res.stopLeadMinutes
 					} else {
 						this.list = []
 						this.toast(res.msg || $t('msg.queryFailed'))
@@ -102,6 +118,8 @@
 		min-height: 100vh;
 		background: #0a1628;
 		padding: 20rpx;
+		display: flex;
+		flex-direction: column;
 	}
 
 	.search-box {
@@ -178,6 +196,7 @@
 
 	.screen-list {
 		margin-top: 10rpx;
+		flex: 1;
 	}
 
 	.screen-header {
@@ -241,6 +260,21 @@
 	.status-tag.canceled { background: rgba(231, 76, 60, 0.2); color: #E74C3C; }
 	.status-tag.waiting { background: rgba(142, 68, 173, 0.2); color: #BB86FC; }
 	.status-tag.early { background: rgba(52, 152, 219, 0.2); color: #3498DB; }
+
+	/* 检票时间提示：贴在大屏最底部 */
+	.lead-tip {
+		flex-shrink: 0;
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		gap: 48rpx;
+		padding: 24rpx 10rpx calc(24rpx + env(safe-area-inset-bottom));
+		border-top: 1rpx solid rgba(255, 255, 255, 0.08);
+	}
+	.lead-item {
+		font-size: 24rpx;
+		color: #8ab4f8;
+	}
 
 	.empty-state {
 		text-align: center;

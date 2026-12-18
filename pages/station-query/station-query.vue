@@ -217,7 +217,13 @@
 			<view v-if="tab === 'screen'">
 				<view class="loading-inline" v-if="screenLoading">加载中…</view>
 				<view class="empty-inline" v-else-if="!screenList.length">暂无大屏数据</view>
-				<view class="screen-list" v-else>
+				<template v-else>
+					<!-- 检票时间提示：来自接口 leadMinutes / stopLeadMinutes -->
+					<view class="sc-lead-tip" v-if="screenLeadMinutes != null && screenStopLeadMinutes != null">
+						<text class="sc-lead-item">提前{{ fmtLead(screenLeadMinutes) }}分钟开始检票</text>
+						<text class="sc-lead-item">发车前{{ fmtLead(screenStopLeadMinutes) }}分钟停止检票</text>
+					</view>
+					<view class="screen-list">
 					<view
 						class="screen-row"
 						v-for="(r, ri) in screenList"
@@ -241,7 +247,8 @@
 							<text class="sc-status" :class="'st-' + r.bigScreenStatusCode">{{ r.bigScreenStatus }}</text>
 						</view>
 					</view>
-				</view>
+					</view>
+				</template>
 			</view>
 
 			<!-- 交通：换乘接驳信息 -->
@@ -579,6 +586,8 @@
 				styleFilter: [],    // 多选：车型名数组
 				styleTip: null,     // { alias, raw, x, y }
 				screenList: [],
+				screenLeadMinutes: null,
+				screenStopLeadMinutes: null,
 				trafficTabs: [],   // [{ tabName, nodes: [{ name, desc, lines: [{name,color}] }] }]
 				stationAddress: '',
 				stationLng: 0,
@@ -717,6 +726,12 @@
 			}
 		},
 		methods: {
+			/** 分钟数格式化：整数去掉小数位（6.5 → 6.5，6.0 → 6） */
+			fmtLead(v) {
+				const n = Number(v)
+				if (!isFinite(n)) return String(v)
+				return Math.round(n * 10) / 10 % 1 === 0 ? String(Math.round(n)) : String(Math.round(n * 10) / 10)
+			},
 			/** 打开全屏地图页（地图在独立页面承载，避免 web-view 与滚动冲突） */
 			openFullMap() {
 				if (!this.stationLng || !this.stationLat) return
@@ -1093,6 +1108,8 @@
 				try {
 					const res = await getStationBigScreen(s.telecode)
 					this.screenList = (res && res.data) || []
+					this.screenLeadMinutes = res && res.leadMinutes != null ? res.leadMinutes : null
+					this.screenStopLeadMinutes = res && res.stopLeadMinutes != null ? res.stopLeadMinutes : null
 				} finally {
 					this.screenLoading = false
 				}
@@ -1547,6 +1564,21 @@
 	.sc-time { font-size: 14px; font-weight: 600; color: #1A1A1A; font-variant-numeric: tabular-nums; }
 	.sc-delay { font-size: 11.5px; color: #F59E0B; }
 	.sc-hover { background: rgba(0,0,0,0.03); }
+	/* 检票时间提示：大屏 tab 顶部 */
+	.sc-lead-tip {
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		gap: 32rpx;
+		padding: 20rpx 16rpx;
+		margin-bottom: 8rpx;
+		background: var(--card);
+		border-radius: 12px;
+	}
+	.sc-lead-item {
+		font-size: 12.5px;
+		color: #6B7280;
+	}
 	.sc-route { font-size: 12.5px; color: #6B7280; }
 	.sc-arrow { color: #B0B6BE; margin: 0 2px; }
 	.sc-side { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex-shrink: 0; }
