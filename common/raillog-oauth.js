@@ -21,7 +21,7 @@
  * client_secret 只存在万花筒服务器上，App/H5 都不接触。
  */
 
-import { loadBinding, saveBinding } from '@/common/raillog.js'
+import { loadBinding, saveBinding, railLogProxyUrl } from '@/common/raillog.js'
 import localConfig from '@/common/config.js'
 
 /** RailLog 授权页基址（用户浏览器访问，注意尾斜杠） */
@@ -338,11 +338,71 @@ export function buildAuthorizeUrl(p) {
 }
 
 /**
+ * 测试 RailLog 能否直连（当前地区网络是否可达）
+ *
+ * 用一次 HEAD/GET 探测 api.raillog.top，2 秒内没有响应就认为不可达。
+ * 探测失败不代表服务真的挂了 —— 也可能只是本机当前网络环境问题，
+ * 所以失败后交给用户选「用代理」还是「取消」。
+ *
+ * @returns {Promise<boolean>}
+ */
+/**
+ * 测试代理是否可用（经自有网关访问 RailLog）
+ * @returns {Promise<boolean>}
+ */
+export function testProxyReachable() {
+	return new Promise((resolve) => {
+		let settled = false
+		const done = (ok) => {
+			if (settled) return
+			settled = true
+			resolve(ok)
+		}
+		setTimeout(() => done(false), 3000)
+		try {
+			uni.request({
+				url: railLogProxyUrl('https://api.raillog.top/'),
+				method: 'GET',
+				timeout: 2500,
+				success: (r) => done(r && r.statusCode >= 200 && r.statusCode < 500),
+				fail: () => done(false)
+			})
+		} catch (e) {
+			done(false)
+		}
+	})
+}
+
+export function testRailLogReachable() {
+	return new Promise((resolve) => {
+		let settled = false
+		const done = (ok) => {
+			if (settled) return
+			settled = true
+			resolve(ok)
+		}
+		// 兜底：2.5 秒没结果就判定不可达
+		setTimeout(() => done(false), 2500)
+		try {
+			uni.request({
+				url: 'https://api.raillog.top/',
+				method: 'HEAD',
+				timeout: 2000,
+				success: () => done(true),
+				fail: () => done(false)
+			})
+		} catch (e) {
+			done(false)
+		}
+	})
+}
+
+/**
  * 发起授权：生成 PKCE 参数并把用户送到 RailLog 授权页
  *
  * @returns {Promise<{state:string, url:string}>}
  */
-export async function startAuth() {
+export async function startAuth(opts) {
 	// RFC 7636：verifier 取 43–128 个 URL 安全字符
 	const verifier = randomString(64)
 	const state = randomString(32)
@@ -360,7 +420,10 @@ export async function startAuth() {
 		throw new Error('无法保存授权状态')
 	}
 
-	const url = buildAuthorizeUrl({ state, challenge })
+	let url = buildAuthorizeUrl({ state, challenge })
+	// 是否走代理由调用方决定（页面层先探测再弹窗确认）
+	if (opts && opts.useProxy) url = railLogProxyUrl(url)
+
 	try {
 		openExternalUrl(url)
 	} catch (e) {

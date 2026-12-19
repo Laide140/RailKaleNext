@@ -13,6 +13,7 @@
 import { getKey } from '@/common/keys.js'
 import { getApiSource } from '@/common/settings.js'
 import { getTelecode } from '@/common/station.js'
+import { railLogRequest } from '@/common/raillog.js'
 
 // 「新」数据源 V3：/api/v3，路径为短名、不带 .php 与尾斜杠
 const NEXT_BASE = 'https://next.laide.net.cn/api/v3'
@@ -35,6 +36,7 @@ const V3_PATH = {
 	bureauMap: 'bureauMap',
 	mapLine: 'mapLine',
 	getTrains: 'getTrains',
+	trainStatus: 'trainStatus',
 	// 车站评价（非公开接口，勿写入对外接口清单）
 	getStationEvaluate: 'station/getEvaluate',
 	putStationEvaluate: 'station/putEvaluate'
@@ -594,6 +596,29 @@ export function getTrainLocate(train, date) {
 }
 
 /**
+ * 列车在某站的实时状态（早/晚点）
+ * GET /api/v3/trainStatus?station=站名&train=车次
+ *
+ * 返回：
+ *   { type: 'late'|'early'|'ok', time: 分钟数, realTime, scheduledTime }
+ *   查不到时：{ type: 'ok', time: null, msg: '查询失败！' }
+ *
+ * @param {string} station 车站名（中文，可带/不带「站」后缀）
+ * @param {string} train   车次号（如 V553）
+ * @param {object} [opts]
+ *   cxlx 0=到达时间（默认）| 1=出发时间
+ *   date 时刻表日期（默认今天）
+ * @returns {Promise<object>}
+ */
+export function getTrainStatus(station, train, opts = {}) {
+	const data = { station: String(station || '').trim(), train: String(train || '').trim() }
+	if (opts.cxlx === 1 || opts.cxlx === '1') data.cxlx = 1
+	const day = String(opts.date || '').replace(/-/g, '')
+	if (/^\d{8}$/.test(day)) data.date = day
+	return requestEndpoint('trainStatus', data)
+}
+
+/**
  * 5. 生成纪念车票
  * GET /getTicket
  * @returns {Promise<ArrayBuffer>} 图片二进制数据
@@ -959,20 +984,9 @@ export function preselectTrain(keyword) {
 export function getRailLogStationReviews(stationName) {
 	const name = String(stationName || '').trim()
 	if (!name) return Promise.resolve([])
-	return new Promise((resolve, reject) => {
-		uni.request({
-			url: 'https://api.raillog.top/api/entities/station/' + encodeURIComponent(name) + '/reviews',
-			method: 'GET',
-			timeout: 15000,
-			header: { Accept: 'application/json' },
-			success: (res) => {
-				const d = res && res.data
-				if (Array.isArray(d)) resolve(d)
-				else resolve([])
-			},
-			fail: reject
-		})
-	})
+	return railLogRequest('https://api.raillog.top/api/entities/station/' + encodeURIComponent(name) + '/reviews')
+		.then((d) => (Array.isArray(d) ? d : []))
+		.catch(() => [])
 }
 
 /**
@@ -1901,6 +1915,7 @@ export default {
 	getLeftTickets,
 	getStationArea,
 	getTrainLocate,
+	getTrainStatus,
 	getTicket,
 	getStationBigScreen,
 	getExit,

@@ -39,6 +39,12 @@
             }
         },
         {
+            "path": "pages/train-status/train-status",
+            "style": {
+                "navigationBarTitleText": "正晚点查询"
+            }
+        },
+        {
             "path": "pages/station-screen/station-screen",
             "style": {
                 "navigationBarTitleText": "车站大屏"

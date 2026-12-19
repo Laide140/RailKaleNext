@@ -11,6 +11,8 @@ export const DEFAULT_SETTINGS = {
 	homeLayout: 'card', // 'card' | 'grid' | 'custom'
 	themeColor: '#3B7DD8',
 	apiSource: 'next', // 'next'（新，推荐） | 'railgo'（RailGo API）
+	// RailLog 访问方式：direct（优先直连）| proxy（优先代理）| auto（自动检测）
+	railLogMode: 'direct',
 	customCards: [], // [{ id, title, color, bgImage, features: ['train-query', ...] }]
 	keys: {}, // 接口密钥覆盖：{ amap: 'default' | '自定义值', ... }，'default' 表示官方默认
 }

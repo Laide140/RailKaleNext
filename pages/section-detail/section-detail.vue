@@ -16,6 +16,7 @@
 				<rk-timetable v-else-if="current.path === 'timetable'" :page-options="pageOptions" />
 				<rk-train-locate v-else-if="current.path === 'train-locate'" :page-options="pageOptions" />
 				<rk-train-radar v-else-if="current.path === 'train-radar'" :page-options="pageOptions" />
+				<rk-train-status v-else-if="current.path === 'train-status'" :page-options="pageOptions" />
 				<rk-emu-query v-else-if="current.path === 'emu-query'" :page-options="pageOptions" />
 				<rk-station-screen v-else-if="current.path === 'station-screen'" :page-options="pageOptions" />
 				<rk-ticket-gate v-else-if="current.path === 'ticket-gate'" :page-options="pageOptions" />
@@ -73,6 +74,7 @@
 	import Timetable from '@/pages/timetable/timetable.vue'
 	import TrainLocate from '@/pages/train-locate/train-locate.vue'
 	import TrainRadar from '@/pages/train-radar/train-radar.vue'
+	import TrainStatus from '@/pages/train-status/train-status.vue'
 	import EmuQuery from '@/pages/emu-query/emu-query.vue'
 	import StationScreen from '@/pages/station-screen/station-screen.vue'
 	import TicketGate from '@/pages/ticket-gate/ticket-gate.vue'
@@ -92,6 +94,7 @@
 		'timetable': Timetable,
 		'train-locate': TrainLocate,
 		'train-radar': TrainRadar,
+		'train-status': TrainStatus,
 		'emu-query': EmuQuery,
 		'station-screen': StationScreen,
 		'ticket-gate': TicketGate,
@@ -113,6 +116,7 @@
 			'rk-timetable': Timetable,
 			'rk-train-locate': TrainLocate,
 			'rk-train-radar': TrainRadar,
+			'rk-train-status': TrainStatus,
 			'rk-emu-query': EmuQuery,
 			'rk-station-screen': StationScreen,
 			'rk-ticket-gate': TicketGate,

@@ -41,7 +41,7 @@
 	import { t as $t } from '@/common/i18n.js'
 
 	import { fetchUser, loadBinding, saveBinding, clearBinding } from '@/common/raillog.js'
-	import { startAuth, getPending } from '@/common/raillog-oauth.js'
+	import { startAuth, getPending, testRailLogReachable } from '@/common/raillog-oauth.js'
 
 	export default {
 		data() {
@@ -76,6 +76,26 @@
 		},
 		methods: {
 			/**
+			 * 问用户是否允许用代理访问 RailLog
+			 *
+			 * 复用页面里的 app-modal：标题红色、正文黑色、底部灰色小字，
+			 * 「取消」白底按钮 / 「允许」红色按钮。
+			 */
+			askProxy() {
+				return new Promise((resolve) => {
+					this.$refs.modal.open({
+						title: $t('raillog.proxyTitle'),
+						content: $t('raillog.proxyContent'),
+						hint: $t('raillog.proxyHint'),
+						confirmText: $t('raillog.proxyAllow'),
+						cancelText: $t('raillog.proxyCancel'),
+						showCancel: true,
+						actionsColumn: false,
+						themeColor: '#E53935'
+					}).then((r) => resolve(!!(r && r.confirm)))
+				})
+			},
+			/**
 			 * 发起 RailLog 授权
 			 *
 			 * 标准 OAuth 授权码 + PKCE：用系统浏览器打开 RailLog 授权页，
@@ -86,9 +106,22 @@
 
 				this.oauthLoading = true
 				try {
+					// 先探一探 RailLog 能不能直连；连不上就问用户要不要走代理
+					let reachable = true
+					try { reachable = await testRailLogReachable() } catch (e) { reachable = true }
+					if (!reachable) {
+						const allow = await this.askProxy()
+						if (!allow) {
+							this.oauthLoading = false
+							return
+						}
+						this._useProxy = true
+					} else {
+						this._useProxy = false
+					}
 					// 标准 OAuth 授权码流程：由系统浏览器打开 RailLog 授权页，
 					// 不再依赖 RailLog App 是否安装，也不经由 raillog:// scheme。
-					const pending = await startAuth()
+					const pending = await startAuth({ useProxy: this._useProxy })
 					console.log('[RailLog] 已打开授权页, state=', pending && pending.state ? pending.state.slice(0, 8) + '…' : '无')
 					this.toast($t('raillog.authInBrowser'), 'none', 3000)
 				} catch (e) {

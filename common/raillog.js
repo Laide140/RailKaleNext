@@ -15,6 +15,55 @@
 const BASE = 'https://api.raillog.top/api'
 const STORAGE_KEY = 'raillog_account'
 
+/** 自有代理网关：把 RailLog 资源经国内服务器转发 */
+const PROXY_GATEWAY = 'https://next.laide.net.cn/api/v3/raillog-proxy?url='
+
+/**
+ * 是否走代理（读设置）
+ * @returns {boolean}
+ */
+function useProxy() {
+	try {
+		const s = uni.getStorageSync('app_settings')
+		const o = typeof s === 'string' ? JSON.parse(s) : (s || {})
+		return o.railLogMode === 'proxy'
+	} catch (e) {
+		return false
+	}
+}
+
+/**
+ * 把 RailLog 地址套上代理
+ * @param {string} url
+ * @returns {string}
+ */
+export function railLogProxyUrl(url) {
+	return PROXY_GATEWAY + encodeURIComponent(url)
+}
+
+/**
+ * 请求 RailLog 资源（自动按设置决定直连 / 代理）
+ * @param {string} url 完整地址
+ * @returns {Promise<object>}
+ */
+export function railLogRequest(url) {
+	const target = useProxy() ? railLogProxyUrl(url) : url
+	return new Promise((resolve, reject) => {
+		uni.request({
+			url: target,
+			method: 'GET',
+			timeout: 15000,
+			header: { Accept: 'application/json' },
+			success: (res) => {
+				if (res.statusCode === 200) resolve(res.data)
+				else if (res.statusCode === 404) reject(new Error('未找到'))
+				else reject(new Error('请求失败（' + res.statusCode + '）'))
+			},
+			fail: () => reject(new Error('网络请求失败'))
+		})
+	})
+}
+
 /** 请求超时（毫秒） */
 const TIMEOUT = 15000
 
@@ -26,22 +75,9 @@ const TIMEOUT = 15000
  */
 const UUID_RE = /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{32})$/
 
-/** 统一的 GET 请求 */
+/** 统一的 GET 请求（按设置决定直连或代理） */
 function get(path) {
-	return new Promise((resolve, reject) => {
-		uni.request({
-			url: BASE + path,
-			method: 'GET',
-			timeout: TIMEOUT,
-			header: { Accept: 'application/json' },
-			success: (res) => {
-				if (res.statusCode === 200 && res.data) resolve(res.data)
-				else if (res.statusCode === 404) reject(new Error('未找到该账户或行程'))
-				else reject(new Error('请求失败（' + res.statusCode + '）'))
-			},
-			fail: () => reject(new Error('网络请求失败，请检查网络'))
-		})
-	})
+	return railLogRequest(BASE + path)
 }
 
 /** 校验用户 ID 格式 */

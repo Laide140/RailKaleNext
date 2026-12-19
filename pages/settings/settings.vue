@@ -58,6 +58,32 @@
 			<text class="api-hint">{{ $t('settings.apiHintRailgo') }}</text>
 		</view>
 
+		<!-- RailLog 轨记 API -->
+		<view class="group">
+			<view class="group-head">
+				<text class="group-title">{{ $t('settings.railLogApi') }}</text>
+				<text class="detect-btn" :class="{ detecting: railLogDetecting }" @tap="detectRailLog">
+					{{ railLogDetecting ? $t('settings.railLogDetecting') : $t('settings.railLogDetect') }}
+				</text>
+			</view>
+			<view class="api-options">
+				<view class="api-option" :class="{ active: railLogMode === 'direct' }" @tap="setRailLogMode('direct')">
+					<view class="api-top">
+						<text class="api-name">{{ $t('settings.railLogDirect') }}</text>
+						<view class="dot" :class="dotClass('direct')"></view>
+					</view>
+					<text class="api-desc">{{ $t('settings.railLogDirectDesc') }}</text>
+				</view>
+				<view class="api-option" :class="{ active: railLogMode === 'proxy' }" @tap="setRailLogMode('proxy')">
+					<view class="api-top">
+						<text class="api-name">{{ $t('settings.railLogProxy') }}</text>
+						<view class="dot" :class="dotClass('proxy')"></view>
+					</view>
+					<text class="api-desc">{{ $t('settings.railLogProxyDesc') }}</text>
+				</view>
+			</view>
+		</view>
+
 		<!-- 主题色 -->
 		<view class="group">
 			<text class="group-title">{{ $t('settings.theme') }}</text>
@@ -276,6 +302,7 @@
 
 	import { hslToHex, hexToHsl, tint, shade, normalizeHex } from '@/common/color.js'
 		import { loadBinding as loadRailBinding } from '@/common/raillog.js'
+		import { testRailLogReachable, testProxyReachable } from '@/common/raillog-oauth.js'
 	import { setLocale, getLocale, hasManualLocale, systemLocale } from '@/common/i18n.js'
 	import {
 		isUpdateSupported, isIOS, currentVersionCode, currentVersionName, currentPlatform,
@@ -299,6 +326,8 @@
 				localeChoice: '',   // '' = 跟随系统
 				localeTick: 0,      // 变更后触发重渲染
 				// 版本管理
+				railLogDetecting: false,
+				railLogAvail: { direct: null, proxy: null },
 				versionCode: 0,
 				versionName: '',
 				versionList: [],
@@ -347,6 +376,8 @@
 			homeLayout() { return this.$store.state.settings.homeLayout },
 			themeColor() { return this.$store.state.settings.themeColor },
 			apiSource() { return this.$store.state.settings.apiSource || 'next' },
+			/** RailLog 访问方式：direct / proxy */
+			railLogMode() { return this.$store.state.settings.railLogMode || 'direct' },
 			customCards() { return this.$store.state.settings.customCards },
 			settingsKeys() { return this.$store.state.settings.keys || {} }
 		},
@@ -379,6 +410,40 @@
 			this.hexInput = tc
 		},
 		methods: {
+			/** 切换 RailLog 访问方式 */
+			setRailLogMode(mode) {
+				this.$store.commit('setSettings', { railLogMode: mode })
+			},
+
+			/** 圆点状态：null 灰 / true 绿 / false 红 */
+			dotClass(kind) {
+				const v = this.railLogAvail[kind]
+				if (v === true) return 'ok'
+				if (v === false) return 'bad'
+				return ''
+			},
+
+			/**
+			 * 自动检测：直连和代理各探一次，能直连就直连，否则走代理
+			 * 检测结果只更新圆点颜色，不弹窗提示
+			 */
+			async detectRailLog() {
+				if (this.railLogDetecting) return
+				this.railLogDetecting = true
+				try {
+					const direct = await testRailLogReachable()
+					this.railLogAvail.direct = direct
+					// 代理也探一次（经自有网关，必然比直连稳定）
+					let proxy = false
+					try { proxy = await testProxyReachable() } catch (e) { proxy = false }
+					this.railLogAvail.proxy = proxy
+					// 能走直连走直连，否则走代理
+					if (direct) this.$store.commit('setSettings', { railLogMode: 'direct' })
+					else if (proxy) this.$store.commit('setSettings', { railLogMode: 'proxy' })
+				} finally {
+					this.railLogDetecting = false
+				}
+			},
 			// 该图标当前能否使用（不看支持与否，只看依赖）
 			isIconAvailable(ic) {
 				if (!ic.requireRailgo) return true
@@ -717,6 +782,35 @@
 	}
 	.api-host { font-size: 10px; color: var(--secondary); word-break: break-all; }
 	.api-hint { display: block; font-size: 11px; color: var(--secondary); margin-top: 10px; line-height: 1.5; }
+
+	/* ===== RailLog API 设置 ===== */
+	.detect-btn {
+		font-size: 12px;
+		font-weight: 600;
+		color: var(--blue);
+		padding: 4px 10px;
+		border-radius: 999px;
+		background: var(--theme-soft, rgba(59,125,216,0.12));
+	}
+	.detect-btn.detecting { opacity: 0.6; }
+
+	/* 状态圆点：默认灰，检测后绿/红 */
+	.dot {
+		width: 9px;
+		height: 9px;
+		border-radius: 50%;
+		background: #c7c7cc;
+		margin-left: auto;
+		flex-shrink: 0;
+	}
+	.dot.ok { background: #34c759; }
+	.dot.bad { background: #ff3b30; }
+
+	.api-desc {
+		font-size: 11px;
+		color: var(--secondary);
+		line-height: 1.4;
+	}
 
 	/* ===== Layout ===== */
 	.layout-options { display: flex; gap: 10px; }

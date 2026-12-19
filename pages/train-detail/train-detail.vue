@@ -73,6 +73,8 @@
 							<!-- 站名可点：跳车站查询 -->
 							<text class="stop-name tappable" @tap="goStationQuery(stop.station_name)">{{ stop.station_name }}</text>
 							<text class="stop-badge" v-if="isCurrentStop(stop)">{{ $t('common.current') }}</text>
+							<!-- 正晚点：来自 /api/v3/trainStatus -->
+							<text class="stop-status" :class="stopStatusClass(stop)" v-if="stopStatusText(stop)">{{ stopStatusText(stop) }}</text>
 							<!-- 每站右侧显示停靠站台 -->
 							<text class="stop-platform" v-if="platformOf(stop)">{{ $t('train.platformStop', { n: platformOf(stop) }) }}</text>
 						</view>
@@ -334,8 +336,7 @@
 
 	import {
 		getTrainDetail, getTrainLocate, getAmapStaticMap, getPlatformMap,
-		getTrainSetInfo, carPicUrl, cateringImageUrl
-	} from '@/service/api.js'
+		getTrainSetInfo, carPicUrl, cateringImageUrl, getTrainStatus } from '@/service/api.js'
 	import SlideTabs from '@/components/slide-tabs/slide-tabs.vue'
 	import { askRelayTrain } from '@/common/train-relay.js'
 
@@ -351,6 +352,7 @@
 				activeTabIndex: 0,
 
 				timetable: null,
+				stopStatuses: {},
 				platformMap: {},
 				platformLoading: false,
 				lineData: null,
@@ -544,6 +546,36 @@
 		onUnload() { this.stopPolling() },
 		onHide() { this.stopPolling() },
 		methods: {
+			/** 查询各站正晚点（并行，失败静默） */
+			async loadStopStatuses() {
+				const no = this.trainNo
+				const list = this.stops
+				if (!no || !list.length) return
+				const map = {}
+				await Promise.all(list.map(async (st) => {
+					try {
+						const r = await getTrainStatus(st.station_name, no, { date: this.date })
+						if (r) map[st.station_name] = r
+					} catch (e) {}
+				}))
+				this.stopStatuses = map
+			},
+
+			/** 状态文案：正点 / 早点xx分钟 / 晚点xx分钟；无数据返回空 */
+			stopStatusText(stop) {
+				const st = this.stopStatuses[stop.station_name]
+				if (!st || st.time == null) return ''
+				if (st.type === 'late') return '晚点' + st.time + '分钟'
+				if (st.type === 'early') return '早点' + st.time + '分钟'
+				return '正点'
+			},
+
+			/** 状态样式：晚点红 / 早点绿 / 正点绿 */
+			stopStatusClass(stop) {
+				const st = this.stopStatuses[stop.station_name]
+				if (!st || st.time == null) return ''
+				return st.type === 'late' ? 'late' : 'ok'
+			},
 			/** 点击站名 → 车站查询 */
 			goStationQuery(name) {
 				const n = String(name || '').trim().replace(/站$/, '')
@@ -671,6 +703,8 @@
 						this.loading = false                   // 有时刻表即可渲染首屏
 						// 跨天车次：同一车次号每天发一班，需先确认用户要哪一天发的
 						this.askDepartDate(patch.timetable)
+						// 正晚点（异步，不阻塞首屏）
+						this.loadStopStatuses()
 					}
 					if (patch.line) this.lineData = patch.line
 					if (patch.locate) {
@@ -971,6 +1005,16 @@
 	.stop-badge {
 		font-size: 10px; font-weight: 600; color: #fff;
 		background: var(--theme); border-radius: 5px; padding: 1px 6px;
+	}
+	/* 正晚点标签：晚点红 / 正点·早点绿 */
+	.stop-status {
+		font-size: 11px;
+		font-weight: 600;
+		padding: 1px 6px;
+		border-radius: 5px;
+		white-space: nowrap;
+		&.ok { color: #34c759; background: rgba(52,199,89,0.12); }
+		&.late { color: #ff3b30; background: rgba(255,59,48,0.12); }
 	}
 	/* 每站右侧的停靠站台 */
 	.stop-platform {
