@@ -1,13 +1,6 @@
 {
     "pages": [
         {
-            "path": "pages/splash/splash",
-            "style": {
-                "navigationStyle": "custom",
-                "navigationBarTitleText": ""
-            }
-        },
-        {
             "path": "pages/home/home",
             "style": {
                 "navigationBarTitleText": "RailKale",

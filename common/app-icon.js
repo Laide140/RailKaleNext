@@ -19,9 +19,10 @@ import { switchIcon, getCurrentIcon, getSwitchList } from '@/uni_modules/kale-ic
 
 // 图标定义：id 与插件里的 alias 名一致
 export const APP_ICONS = [
-	{ id: 'IconDefault', name: 'NEXT', desc: '默认图标', img: '/static/icon_next.png' },
-	{ id: 'IconRkKale', name: 'RailKale', desc: '独立图标，无需其它应用', img: '/static/icon_rk_kale.png' },
-	{ id: 'IconRkInRg', name: '铁路万花行', desc: '需先安装 RailGo', img: '/static/icon_rk_in_rg.png', requireRailgo: true }
+	// 顺序即设置页展示顺序：RailKale（默认）→ RailKale: Next → 铁路万花筒
+	{ id: 'IconRailKale', name: 'RailKale', desc: '默认图标', img: '/static/icon_rkicon.png' },
+	{ id: 'IconDefault', name: 'RailKale: Next', desc: '早期图标', img: '/static/icon_next.png' },
+	{ id: 'IconRkKale', name: '铁路万花筒', desc: '旧版图标', img: '/static/icon_rk_kale.png' }
 ]
 
 /**
@@ -60,7 +61,7 @@ const STORAGE_KEY = 'app_icon_id'
 export const ICON_CHANGED_EVENT = 'app-icon-changed'
 
 /** 默认图标 id */
-export const DEFAULT_ICON_ID = 'IconDefault'
+export const DEFAULT_ICON_ID = 'IconRailKale'
 
 /** 兼容 iOS：原生端可能回的是 Info.plist 的 CFBundleAlternateIcons 键（nil = 默认），这里统一成 id */
 function normalizeIconId(id) {

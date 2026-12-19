@@ -403,9 +403,11 @@ export function clearPending() {
  */
 export function parseCallback(url) {
 	const s = String(url || '')
-	// H5 回调形如 https://.../h5/#/oauth/callback?code=...，参数在 # 之后；
-	// App 回调是 railkale://oauth/callback?code=...，参数在 ? 之后。
-	const isH5 = s.indexOf(REDIRECT_URI_H5) === 0
+	// H5 回调有两种形态：
+	//   ① https://.../h5/oauth/callback?code=...   （RailLog 登记地址，由 nginx 302）
+	//   ② https://.../h5/#/pages/oauth-callback/oauth-callback?code=... （hash 路由）
+	// App 回调是 railkale://oauth/callback?code=...
+	const isH5 = s.indexOf(REDIRECT_URI_H5) === 0 || s.indexOf('#/pages/oauth-callback/oauth-callback') >= 0
 	if (!isH5 && s.indexOf(REDIRECT_URI_APP) !== 0) return null
 	const q = {}
 	const qi = s.indexOf('?')
@@ -506,7 +508,9 @@ export async function completeAuth(url) {
  */
 export function isOAuthCallback(url) {
 	const u = String(url || '')
-	return u.indexOf(REDIRECT_URI_APP) === 0 || u.indexOf(REDIRECT_URI_H5) === 0
+	return u.indexOf(REDIRECT_URI_APP) === 0
+		|| u.indexOf(REDIRECT_URI_H5) === 0
+		|| u.indexOf('#/pages/oauth-callback/oauth-callback') >= 0
 }
 
 /** 当前是否已绑定 RailLog */

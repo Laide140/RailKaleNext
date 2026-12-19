@@ -19,7 +19,7 @@
                  省略 label 时系统沿用应用的 android:label，改名只需改 manifest.json。
         -->
         <activity-alias
-            android:name="com.railkale.icon.IconRkKale"
+            android:name="com.railkale.icon.IconDefault"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/rk_kale"
@@ -31,7 +31,7 @@
         </activity-alias>
 
         <activity-alias
-            android:name="com.railkale.icon.IconRkInRg"
+            android:name="com.railkale.icon.IconRkKale"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/rk_in_rg"

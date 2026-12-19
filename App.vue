@@ -1,9 +1,10 @@
 <script>
 	import { applyTheme } from '@/common/settings.js'
 	import { updateNavigationTitles, updateTabBarText } from '@/common/i18n.js'
+	// H5 端 oauth-callback 页与 App 端都要用，不能放在条件编译块里
+	import { completeAuth as completeOAuth } from '@/common/raillog-oauth.js'
 	// #ifdef APP-PLUS
 	import { syncCurrentIcon } from '@/common/app-icon.js'
-	import { completeAuth as completeOAuth } from '@/common/raillog-oauth.js'
 	// #endif
 
 	/**

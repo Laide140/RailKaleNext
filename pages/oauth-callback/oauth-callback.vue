@@ -53,7 +53,7 @@
 				const qs = Object.keys(o)
 					.map((k) => k + '=' + encodeURIComponent(o[k]))
 					.join('&')
-				if (qs) return 'https://next.laide.net.cn/h5/#/oauth/callback?' + qs
+				if (qs) return 'https://next.laide.net.cn/h5/#/pages/oauth-callback/oauth-callback?' + qs
 				// 没有 query 时直接读 location
 				// #ifdef H5
 				try {

@@ -134,25 +134,11 @@
 	import { getTelecode, matchStations } from '@/common/station.js'
 	import { matchFreightStations } from '@/common/freight.js'
 	import { preselectTrain } from '@/service/api.js'
-	import { shouldShowSplash } from '@/common/splash.js'
 	import pkg from '@/package.json'
 	import AppForceUpdate from '@/components/app-force-update/app-force-update.vue'
 
 	export default {
 		components: { AppForceUpdate },
-		/**
-		 * 首页兜底：正常情况下 pages.json 第一页是开屏页，
-		 * 但 tabBar 切换、reLaunch 等路径会直接落到首页，
-		 * 这里再判断一次，确保「本版本首次打开」一定看到开屏页。
-		 */
-		onShow() {
-			try {
-				const ver = (pkg && pkg.version) || ''
-				if (shouldShowSplash(ver)) {
-					uni.reLaunch({ url: '/pages/splash/splash' })
-				}
-			} catch (e) {}
-		},
 		data() {
 			return {
 				sections: SECTIONS,
