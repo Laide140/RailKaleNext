@@ -546,10 +546,18 @@
 	// 车站布线图（维基图片库），与「站台规模」页用同一来源
 	const LAYOUT_IMG_BASE = 'https://next.laide.net.cn/images/station_line_image_wikipedia/'
 
+	/** 今天 YYYY-MM-DD */
+	function todayStr() {
+		const d = new Date()
+		const p = (n) => String(n).padStart(2, '0')
+		return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+	}
+
 	export default {
 		data() {
 			return {
 				keyword: '',
+				date: todayStr(),     // 跳车次详情 / 查时刻表用，默认今天
 				list: [],
 				searchTimer: null,
 				searchSeq: 0,

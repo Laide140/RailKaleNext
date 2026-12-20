@@ -537,7 +537,9 @@
 		},
 		onLoad(options) {
 			const train = options && options.train ? decodeURIComponent(options.train) : ''
-			this.date = options && options.date ? options.date : formatToday()
+			// date 可能来自旧链接的 "undefined" 字面量，校验格式后兜底到今天
+			const rawDate = options && options.date ? String(options.date) : ''
+			this.date = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : formatToday()
 			if (train) {
 				this.searchText = train
 				this.setTrain(train)
