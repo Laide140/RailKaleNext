@@ -10,11 +10,7 @@
 	/**
 	 * 备案号
 	 *
-	 * 号码在 package.json 里配置，为空则不显示：
-	 *   beian_number     App 端（应用市场 / App 备案）
-	 *   h5_beian_number  H5 端（网站 ICP 备案，必须展示）
-	 *
-	 * 两端备案体系不同、号码也不同，因此按平台取对应字段。
+	 * 号码在 package.json 的 beian_number 里配置，为空则不显示。
 	 */
 	export default {
 		name: 'app-beian',
@@ -25,12 +21,7 @@
 		computed: {
 			beianNumber() {
 				try {
-					// #ifdef H5
-					return String((pkg && pkg.h5_beian_number) || '').trim()
-					// #endif
-					// #ifndef H5
 					return String((pkg && pkg.beian_number) || '').trim()
-					// #endif
 				} catch (e) {
 					return ''
 				}

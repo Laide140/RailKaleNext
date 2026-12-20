@@ -41,6 +41,33 @@ export function railLogProxyUrl(url) {
 	return PROXY_GATEWAY + encodeURIComponent(url)
 }
 
+/** 读取当前 RailLog 访问模式：direct | proxy */
+export function getRailLogMode() {
+	try {
+		const s = uni.getStorageSync('app_settings')
+		const o = typeof s === 'string' ? JSON.parse(s) : (s || {})
+		return o.railLogMode || 'direct'
+	} catch (e) {
+		return 'direct'
+	}
+}
+
+/** 写入 RailLog 访问模式（direct | proxy） */
+export function setRailLogMode(mode) {
+	try {
+		const raw = uni.getStorageSync('app_settings')
+		const o = typeof raw === 'string' ? JSON.parse(raw) : (raw || {})
+		o.railLogMode = mode
+		uni.setStorageSync('app_settings', JSON.stringify(o))
+	} catch (e) {}
+}
+
+/** 判断是否是网络层面的失败（用于提示「开启代理」） */
+export function isRailLogNetworkError(err) {
+	const m = String((err && (err.message || err)) || '')
+	return /网络|timeout|超时|请求失败|失败/i.test(m)
+}
+
 /**
  * 请求 RailLog 资源（自动按设置决定直连 / 代理）
  * @param {string} url 完整地址

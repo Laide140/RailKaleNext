@@ -22,7 +22,11 @@
 				<text class="rail-sub" v-else-if="railAccount">已同步 {{ railTrips.length }} 条，只读不可删除</text>
 				<text class="rail-sub" v-else>{{ $t('settings.railLogDesc') }}</text>
 			</view>
-			<i class="fas fa-chevron-right rail-arrow"></i>
+			<!-- 直连失败：给一个开启代理的入口 -->
+			<view class="rail-proxy-btn" v-if="railNeedProxy" @tap.stop="askEnableProxy">
+				{{ $t('raillog.enableProxy') }}
+			</view>
+			<i class="fas fa-chevron-right rail-arrow" v-else></i>
 		</view>
 
 		<!-- 全选：仅管理模式显示，位于第一张卡片上方 -->
@@ -222,7 +226,7 @@
 
 	import TravelCard from '@/components/travel-card/travel-card.vue'
 	import { SEAT_TYPES, loadTravels, addTravel, removeTravel, updateTravel, travelFileContent, shortDate, setRailTravels } from '@/common/travel.js'
-	import { isBound, fetchBoundTrips } from '@/common/raillog.js'
+	import { isBound, fetchBoundTrips, getRailLogMode, setRailLogMode, isRailLogNetworkError } from '@/common/raillog.js'
 	import { parseImport, tripKey } from '@/common/travel-import.js'
 	import { getTrains, getTrainInfoByDate, carModelOf, todayStr } from '@/service/api.js'
 
@@ -236,6 +240,7 @@
 				railAccount: null,    // 已绑定的 RailLog 账户
 				railSyncing: false,
 				railError: '',
+				railNeedProxy: false,
 				adding: false,
 				loadingTrains: false,
 				cargoError: '',
@@ -684,17 +689,44 @@
 				if (this.railSyncing) return
 				this.railSyncing = true
 				this.railError = ''
+				this.railNeedProxy = false
 				try {
 					const r = await fetchBoundTrips()
 					this.railAccount = r.account
 					this.railTrips = r.trips || []
 					this.railError = r.error || ''
+					// 直连失败且当前是直连模式：给「开启代理」入口
+					if (r.error && getRailLogMode() !== 'proxy' && isRailLogNetworkError(r.error)) {
+						this.railNeedProxy = true
+					}
 					this.reloadTravels()
 				} catch (e) {
 					this.railError = (e && e.message) || $t('msg.raillogTripsFailed')
+					if (getRailLogMode() !== 'proxy' && isRailLogNetworkError(e)) {
+						this.railNeedProxy = true
+					}
 				} finally {
 					this.railSyncing = false
 				}
+			},
+
+			/**
+			 * 直连 RailLog 失败 → 询问是否开启代理
+			 * 确认后切到代理模式并重新同步
+			 */
+			async askEnableProxy() {
+				const ok = await this.dialog({
+					title: $t('raillog.enableProxyTitle'),
+					content: $t('raillog.enableProxyContent', { service: $t('raillog.serviceTrips') }),
+					hint: $t('raillog.enableProxyHint'),
+					confirmText: $t('raillog.continue'),
+					showCancel: true,
+					actionsColumn: false
+				})
+				if (!ok) return
+				setRailLogMode('proxy')
+				this.railNeedProxy = false
+				await this.syncRailTrips()
 			},
 
 			/** 左滑后点删除：在页面里弹确认框（页面才有 app-modal 挂载点） */
@@ -843,6 +875,8 @@
 		background: var(--bg);
 		padding: 20px 16px 96px;
 		box-sizing: border-box;
+		/* 悬浮按钮的定位参照：只在本页内容区内悬浮，不盖住外层的切换条 */
+		position: relative;
 	}
 	.head { margin-bottom: 16px; }
 	.head-title { font-size: 22px; font-weight: 700; color: var(--label); }
@@ -861,7 +895,7 @@
 	/* 右下角按钮组：导入在上，添加在下 */
 	/* ===== 管理模式 ===== */
 	.fab-manage {
-		position: fixed; left: 20px; bottom: calc(28px + env(safe-area-inset-bottom));
+		position: absolute; left: 20px; bottom: 20px;
 		width: 54px; height: 54px; border-radius: 50%;
 		background: var(--card);
 		display: flex; align-items: center; justify-content: center;
@@ -928,7 +962,7 @@
 		&.disabled { opacity: .35; }
 	}
 	.fab-group {
-		position: fixed; right: 20px; bottom: 28px;
+		position: absolute; right: 20px; bottom: 20px;
 		display: flex; flex-direction: column; align-items: center; gap: 12px;
 		z-index: 900;
 	}
@@ -1065,5 +1099,15 @@
 	.rail-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 	.rail-title { font-size: 14px; font-weight: 600; color: var(--label); }
 	.rail-sub { font-size: 12px; color: var(--secondary); }
+	.rail-proxy-btn {
+		font-size: 12px;
+		font-weight: 600;
+		color: #fff;
+		background: var(--theme);
+		padding: 5px 12px;
+		border-radius: 999px;
+		white-space: nowrap;
+		flex-shrink: 0;
+	}
 	.rail-arrow { font-size: 12px; color: var(--secondary); flex-shrink: 0; }
 </style>

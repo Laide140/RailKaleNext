@@ -33,7 +33,7 @@
 			</view>
 		</view>
 
-		<!-- 备案号：由 app-beian 组件按平台自取（H5 用 h5_beian_number，App 用 beian_number） -->
+		<!-- 备案号 -->
 		<app-beian />
 	</view>
 </template>

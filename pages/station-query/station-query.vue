@@ -349,6 +349,12 @@
 					</view>
 				</view>
 
+				<!-- RailLog 评价直连失败：提示开启代理 -->
+				<view class="rail-proxy-tip" v-if="railNeedProxy && !railEvaluates.length">
+					<text class="rail-proxy-text">{{ $t('raillog.reviewsNeedProxy') }}</text>
+					<view class="rail-proxy-btn" @tap="askEnableProxy">{{ $t('raillog.enableProxy') }}</view>
+				</view>
+
 				<!-- RailLog 的评价：显示用户名与头像，不显示方面标签 -->
 				<view class="eval-item rail-eval" v-for="(ev, ei) in railEvaluates" :key="'rl' + ei">
 					<view class="eval-user">
@@ -433,11 +439,13 @@
 		</view>
 
 		<app-toast ref="toast" />
+		<app-modal ref="modal" />
 	</view>
 </template>
 
 <script>
 	import { t as $t } from '@/common/i18n.js'
+	import { getRailLogMode, setRailLogMode, isRailLogNetworkError } from '@/common/raillog.js'
 
 	import {
 		getStationByTelecode, getStationTrains, getStationBigScreen,
@@ -575,6 +583,7 @@
 				// 评价
 				evaluates: [],        // 万花筒自己的评价
 				railEvaluates: [],    // RailLog 的评价（排在后面）
+				railNeedProxy: false, // RailLog 请求失败，是否提示开启代理
 				evaluateLoading: false,
 				evaluateError: '',
 				evalType: $t('evaluate.typeService'),   // 当前选择方面
@@ -734,6 +743,25 @@
 			}
 		},
 		methods: {
+			/**
+			 * 直连 RailLog 失败 → 询问是否开启代理
+			 * 确认后切代理并重新拉评价
+			 */
+			async askEnableProxy() {
+				const ok = await this.dialog({
+					title: $t('raillog.enableProxyTitle'),
+					content: $t('raillog.enableProxyContent', { service: $t('raillog.serviceReviews') }),
+					hint: $t('raillog.enableProxyHint'),
+					confirmText: $t('raillog.continue'),
+					showCancel: true,
+					actionsColumn: false
+				})
+				if (!ok) return
+				setRailLogMode('proxy')
+				this.railNeedProxy = false
+				const s = this.list && this.list[0]
+				if (s) this.loadEvaluate(s.telecode)
+			},
 			/** 分钟数格式化：整数去掉小数位（6.5 → 6.5，6.0 → 6） */
 			fmtLead(v) {
 				const n = Number(v)
@@ -966,6 +994,7 @@
 
 				// RailLog 的评价单独拉取，失败不影响万花筒这边的展示
 				this.railEvaluates = []
+				this.railNeedProxy = false
 				try {
 					const name = this.currentStationName
 					console.log('[评价] 拉取 RailLog 评价, 车站名=', name)
@@ -990,6 +1019,9 @@
 				} catch (e) {
 					console.log('[评价] RailLog 处理失败:', e && (e.message || e), e && e.stack)
 					this.railEvaluates = []
+					if (getRailLogMode() !== 'proxy' && isRailLogNetworkError(e)) {
+						this.railNeedProxy = true
+					}
 				}
 			},
 
@@ -1868,6 +1900,26 @@
 	}
 
 	/* ===== RailLog 评价 ===== */
+	.rail-proxy-tip {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 12px 14px;
+		margin-bottom: 12px;
+		background: var(--card);
+		border-radius: 12px;
+	}
+	.rail-proxy-text { flex: 1; font-size: 13px; color: var(--secondary); }
+	.rail-proxy-btn {
+		font-size: 12px;
+		font-weight: 600;
+		color: #fff;
+		background: var(--theme);
+		padding: 5px 12px;
+		border-radius: 999px;
+		white-space: nowrap;
+		flex-shrink: 0;
+	}
 	.rail-eval { padding-top: 14px; }
 	.eval-user {
 		display: flex;

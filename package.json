@@ -5,7 +5,6 @@
   "englishName": "RailKale",
   "version": "1.2.4",
   "beian_number": "",
-  "h5_beian_number": "粤ICP备2026205085号",
   "description": "RailKale - 全面的铁路信息查询App，支持车次查询、时刻表、实时位置、车站大屏、检票口查询等功能",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"

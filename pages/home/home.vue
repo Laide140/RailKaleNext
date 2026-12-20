@@ -122,7 +122,7 @@
 		<app-toast ref="toast" />
 		<app-modal ref="modal" />
 
-		<!-- 备案号：H5 显示 h5_beian_number，App 显示 beian_number -->
+		<!-- 备案号 -->
 		<app-beian />
 	</view>
 </template>
