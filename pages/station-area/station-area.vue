@@ -18,17 +18,27 @@
 
 		<!-- 结果 -->
 		<view class="result-section" v-if="searched">
-			<view class="result-card" v-if="info">
+			<!-- 0台0线且没有股道图：整页显示「未找到该站股道信息。」 -->
+			<view class="empty-state" v-if="info && isEmptyScale && !layoutImg && !layoutPending">
+				<i class="fas fa-train-subway" style="font-size: 40px; color: #c6c6c8; margin-bottom: 10px;"></i>
+				<text>{{ $t('station.noLayoutInfo') }}</text>
+			</view>
+			<view class="result-card" v-else-if="info">
 				<view class="result-station">
 					<view class="station-icon">
 						<i class="fas fa-train"></i>
 					</view>
 					<text class="station-title">{{ info.station }}</text>
 				</view>
-				<view class="metric-text">
+				<view class="metric-text" v-if="!isEmptyScale">
 					<text class="metric-prefix">{{ $t('station.areaScale') }}</text>
 					<text class="metric-plat">{{ platformText }}台</text>
 					<text class="metric-line">{{ lineText }}线</text>
+				</view>
+				<!-- 0台0线：不显示台线数，改为提示反馈 -->
+				<view class="metric-text metric-empty" v-else>
+					<text>{{ $t('station.noScaleData') }}</text>
+					<text class="feedback-link" @tap.stop="openFeedback">{{ $t('station.clickFeedback') }}</text>
 				</view>
 				<view class="tip" v-if="info.matched">
 					<text>「{{ info.matched }}」近似匹配到 {{ info.station }}</text>
@@ -41,7 +51,7 @@
 						<text>{{ $t('train.stationLayout') }}</text>
 					</view>
 					<view class="layout-thumb" @tap="previewLayout">
-						<image class="layout-img" :src="layoutImg" mode="widthFix" @error="onLayoutError" />
+						<image class="layout-img" :src="layoutImg" mode="widthFix" @error="onLayoutError" @load="onLayoutLoad" />
 						<view class="layout-mask">
 							<i class="fas fa-expand"></i>
 							<text>{{ $t('common.tapToView') }}</text>
@@ -63,6 +73,7 @@
 	import { t as $t } from '@/common/i18n.js'
 
 	import { getStationArea } from '@/service/api.js'
+	import { openExternalUrl } from '@/common/raillog-oauth.js'
 
 	// 车站布线图地址（维基图片库）
 	const LAYOUT_IMG_BASE = 'https://next.laide.net.cn/images/station_line_image_wikipedia/'
@@ -75,6 +86,7 @@
 				searched: false,
 				info: null,
 				layoutImg: '',        // 布线图地址（404 时清空，不显示）
+				layoutPending: false, // 布线图还没加载完（避免误判「没图」）
 			}
 		},
 		computed: {
@@ -86,9 +98,24 @@
 			lineText() {
 				const v = this.info && this.info.line
 				return (v === undefined || v === null || v === '') ? '--' : v
+			},
+			/** 0台0线（视为无规模数据） */
+			isEmptyScale() {
+				const p = this.info && this.info.platform
+				const l = this.info && this.info.line
+				const num = (x) => (x === undefined || x === null || x === '' ? 0 : Number(x) || 0)
+				return num(p) === 0 && num(l) === 0
 			}
 		},
 		methods: {
+			/** 打开反馈页（浏览器） */
+			openFeedback() {
+				try {
+					openExternalUrl('https://next.laide.net.cn/bug-report/?isApp=1&type=1')
+				} catch (e) {
+					this.toast($t('msg.openFailed'))
+				}
+			},
 			onInput() {
 				// 输入变化时清除上次结果
 				if (this.searched) {
@@ -132,7 +159,8 @@
 			// 构造布线图地址：站名（带“站”后缀）
 			buildLayoutImg(stationName, fallbackName) {
 				const name = this.withStationSuffix(stationName || fallbackName)
-				if (!name) { this.layoutImg = ''; return }
+				if (!name) { this.layoutImg = ''; this.layoutPending = false; return }
+				this.layoutPending = true
 				this.layoutImg = LAYOUT_IMG_BASE + encodeURIComponent(name) + '.png'
 			},
 			// 补上“站”后缀（接口一般已返回，如“北京南站”；兜底处理“北京南”）
@@ -144,6 +172,10 @@
 			// 图片 404 / 加载失败 → 不显示
 			onLayoutError() {
 				this.layoutImg = ''
+				this.layoutPending = false
+			},
+			onLayoutLoad() {
+				this.layoutPending = false
 			},
 			// 查看大图
 			previewLayout() {
@@ -282,6 +314,18 @@
 	.metric-prefix { font-size: 15px; color: #8e8e93; font-weight: 500; }
 	.metric-plat { font-size: 30px; font-weight: 700; color: #5856d6; font-variant-numeric: tabular-nums; }
 	.metric-line { font-size: 30px; font-weight: 700; color: #34c759; font-variant-numeric: tabular-nums; }
+
+	/* 0台0线：没有该站数据 + 反馈链接 */
+	.metric-empty {
+		font-size: 14px;
+		color: #8e8e93;
+		justify-content: center;
+	}
+	.feedback-link {
+		color: #007aff;
+		font-weight: 600;
+		margin-left: 4px;
+	}
 
 	.tip { margin-top: 14px; font-size: 12px; color: #c6c6c8; }
 

@@ -613,8 +613,14 @@ export function getTrainLocate(train, date) {
 export function getTrainStatus(station, train, opts = {}) {
 	const data = { station: String(station || '').trim(), train: String(train || '').trim() }
 	if (opts.cxlx === 1 || opts.cxlx === '1') data.cxlx = 1
-	const day = String(opts.date || '').replace(/-/g, '')
-	if (/^\d{8}$/.test(day)) data.date = day
+	// trainStatus 的 date 要求 YYYY-MM-DD（与 getTrainLocate 的 8 位数字不同）
+	const raw = String(opts.date || '').trim()
+	const digits = raw.replace(/[^0-9]/g, '')
+	if (digits.length === 8) {
+		data.date = digits.slice(0, 4) + '-' + digits.slice(4, 6) + '-' + digits.slice(6, 8)
+	} else if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+		data.date = raw
+	}
 	return requestEndpoint('trainStatus', data)
 }
 

@@ -23,6 +23,13 @@
 				</view>
 				<button class="search-btn" @tap="searchTrains" :loading="loading">{{ $t('train.query') }}</button>
 			</view>
+			<!-- 同城匹配：默认勾选（API 返回同城车次），取消勾选时只保留时刻表含所选两站的车次 -->
+			<view class="city-match-row" @tap="toggleCityMatch">
+				<view class="city-checkbox" :class="{ checked: cityMatch }">
+					<i class="fas fa-check" v-if="cityMatch"></i>
+				</view>
+				<text class="city-match-label">{{ $t('train.cityMatch') }}</text>
+			</view>
 		</view>
 
 		<!-- 查询结果 -->
@@ -138,6 +145,25 @@
 		{ key: 'other', name: $t('idType.qt') }
 	]
 
+	/** 按车次号去重（保留第一次出现的） */
+	function dedupeByTrainNo(list) {
+		const seen = new Set()
+		const out = []
+		for (const t of list) {
+			if (!t || !t.trainNo) continue
+			if (seen.has(t.trainNo)) continue
+			seen.add(t.trainNo)
+			out.push(t)
+		}
+		return out
+	}
+
+	/** 站名比较：忽略「站」后缀与空白 */
+	function sameStation(a, b) {
+		const norm = (x) => String(x || '').trim().replace(/站$/, '')
+		return norm(a) === norm(b)
+	}
+
 	export default pageAsComponent({
 		data() {
 			return {
@@ -149,6 +175,8 @@
 				result: {},
 				trains: [],
 				seatMap: {},       // key: trainNo|fromTime|toTime → { seatKey: value }
+				cityMatch: true,     // 同城匹配（默认勾选）
+				_rawTrains: [],      // API 原始结果（未过滤）
 				expandedTrain: '',  // 当前展开时刻表的车次号
 				detailStops: [],    // 展开车次的经停站
 				detailLoading: false,
@@ -168,6 +196,45 @@
 				const v = await this.datePick({ value: this.date, title: $t('travel.rideDate') })
 				if (v) this.date = v
 			},
+			/** 切换同城匹配 */
+			toggleCityMatch() {
+				this.cityMatch = !this.cityMatch
+				if (this.searched && this.trains.length) {
+					// 已经在结果页：按新模式重新处理（保留原始结果）
+					this.applyCityMatch()
+				}
+			},
+
+			/**
+			 * 按同城匹配开关处理车次列表：
+			 *   勾选：直接去重相同车次（API 已返回同城车次）
+			 *   不勾选：只保留时刻表里同时含所选出发站与到达站的车次，再去重
+			 */
+			async applyCityMatch() {
+				const raw = this._rawTrains || []
+				if (!raw.length) return
+
+				if (this.cityMatch) {
+					this.trains = dedupeByTrainNo(raw)
+					return
+				}
+
+				// 不勾选：逐趟拿时刻表，看是否含所选站
+				const fromName = this.from.trim()
+				const toName = this.to.trim()
+				const filtered = []
+				for (const t of raw) {
+					try {
+						const tt = await getTrainTimeTable(t.trainNo, this.date)
+						const stops = (tt && tt.data && tt.data.stops) || []
+						const hasFrom = stops.some((st) => sameStation(st.station_name, fromName))
+						const hasTo = stops.some((st) => sameStation(st.station_name, toName))
+						if (hasFrom && hasTo) filtered.push(t)
+					} catch (e) {}
+				}
+				this.trains = dedupeByTrainNo(filtered)
+			},
+
 			async searchTrains() {
 				if (!this.from.trim()) {
 					this.toast($t('msg.enterDepartStation'))
@@ -186,11 +253,13 @@
 					if (res.success) {
 						this.result = res
 						const list = res.trains || []
-						this.trains = await Promise.all(list.map(async (train) => ({
+						const mapped = await Promise.all(list.map(async (train) => ({
 							...train,
 							fromStation: (await getName(train.fromStation)) || train.fromStation,
 							toStation: (await getName(train.toStation)) || train.toStation
 						})))
+						this._rawTrains = mapped
+						await this.applyCityMatch()
 						// 并行获取余票信息
 						this.fetchLeftTickets(fromVal, toVal)
 					} else {
@@ -327,6 +396,18 @@
 .section-title { font-size: 13px; font-weight: 600; color: #8e8e93; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 10px; padding-left: 4px; }
 .tag:active { background: rgba(255,255,255,0.5); }
 
+/* 同城匹配勾选框 */
+.city-match-row { display: flex; align-items: center; gap: 8px; padding: 10px 4px 0; }
+.city-checkbox {
+	width: 18px; height: 18px;
+	border-radius: 5px;
+	border: 1.5px solid var(--secondary);
+	display: flex; align-items: center; justify-content: center;
+	flex-shrink: 0;
+}
+.city-checkbox.checked { background: var(--theme); border-color: var(--theme); }
+.city-checkbox .fa-check { font-size: 11px; color: #fff; }
+.city-match-label { font-size: 13px; color: var(--secondary); }
 .result-section { margin-top: 8px; }
 .result-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding: 0 4px; }
 .result-route { font-size: 17px; font-weight: 700; color: #1c1c1e; }
