@@ -37,6 +37,8 @@ const V3_PATH = {
 	mapLine: 'mapLine',
 	getTrains: 'getTrains',
 	trainStatus: 'trainStatus',
+	ticketDecode: 'ticketDecode',
+	trainDept: 'trainDept',
 	// 车站评价（非公开接口，勿写入对外接口清单）
 	getStationEvaluate: 'station/getEvaluate',
 	putStationEvaluate: 'station/putEvaluate'
@@ -622,6 +624,32 @@ export function getTrainStatus(station, train, opts = {}) {
 		data.date = raw
 	}
 	return requestEndpoint('trainStatus', data)
+}
+
+/**
+ * 解析车票码（144 位火车票码）
+ * GET /api/v3/ticketDecode?code=...
+ *
+ * @param {string} code 144 位纯数字票码
+ * @returns {Promise<object>}
+ */
+export function ticketDecode(code) {
+	const c = String(code || '').trim()
+	if (!/^\d{144}$/.test(c)) return Promise.resolve(null)
+	return requestEndpoint('ticketDecode', { code: c })
+}
+
+/**
+ * 列车路局与客运段
+ * GET /api/v3/trainDept?train=G1
+ *
+ * @param {string} train
+ * @returns {Promise<{bureau:string, dept:string}>}
+ */
+export function getTrainDept(train) {
+	const t = String(train || '').trim().toUpperCase()
+	if (!t) return Promise.resolve(null)
+	return requestEndpoint('trainDept', { train: t })
 }
 
 /**
@@ -1922,6 +1950,8 @@ export default {
 	getStationArea,
 	getTrainLocate,
 	getTrainStatus,
+	ticketDecode,
+	getTrainDept,
 	getTicket,
 	getStationBigScreen,
 	getExit,

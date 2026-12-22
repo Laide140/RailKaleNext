@@ -29,12 +29,12 @@ const ALIAS_PREFIX = 'com.railkale.icon.'
 
 // 默认图标：不启用任何 alias，走主 Activity 入口（应用页配置的主图标）
 const ICON_DEFAULT = 'IconRailKale'
-// 早期图标（RailKale: Next）
+// 早期图标（NEXT）
 const ICON_RK = 'IconDefault'
 // 旧版图标（铁路万花筒）
 const ICON_RK_IN_RG = 'IconRkKale'
 
-/** 全部可选图标（含默认），顺序即设置页展示顺序：RailKale → RailKale: Next → 铁路万花筒 */
+/** 全部可选图标（含默认），顺序即设置页展示顺序：RailKale → NEXT → 铁路万花筒 */
 const ALL_ICONS: string[] = [ICON_DEFAULT, ICON_RK, ICON_RK_IN_RG]
 
 /** 真正对应 activity-alias 的图标（默认图标没有 alias） */

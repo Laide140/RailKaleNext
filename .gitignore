@@ -9,7 +9,6 @@ unpackage/h5-push.zip
 # ===== 本地密钥配置文件（含真实密钥，不入库；参考 common/config.example.js）=====
 common/config.js
 
-
 # ===== 系统杂物 =====
 .DS_Store
 static/font/.DS_Store
@@ -20,3 +19,5 @@ docs/
 
 # ===== 本地调试工具（不入库）=====
 tools/
+
+.agentphone.env

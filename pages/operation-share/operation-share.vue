@@ -193,7 +193,14 @@
 					<!-- 乘车人 -->
 					<view class="field">
 						<text class="field-label">{{ $t('travel.passenger') }}</text>
-						<input class="field-input" v-model="form.name" :placeholder="$t('travel.name')" placeholder-class="ph" />
+						<view class="field-row">
+							<input class="field-input name-input" v-model="form.name" :placeholder="$t('travel.name')" placeholder-class="ph" />
+							<!-- 从车票导入的行程：可用票码解析出姓名 -->
+							<view class="fill-name-btn" v-if="canFillName" @tap="fillNameFromTicket">
+								<i class="fas" :class="fillingName ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'"></i>
+								<text>{{ $t('travel.fillName') }}</text>
+							</view>
+						</view>
 					</view>
 
 					<!-- 笔记：一段自由文本 -->
@@ -225,7 +232,8 @@
 	import { t as $t } from '@/common/i18n.js'
 
 	import TravelCard from '@/components/travel-card/travel-card.vue'
-	import { SEAT_TYPES, loadTravels, addTravel, removeTravel, updateTravel, travelFileContent, shortDate, setRailTravels } from '@/common/travel.js'
+	import { SEAT_TYPES, loadTravels, addTravel, removeTravel, updateTravel, travelFileContent, shortDate, setRailTravels, getTicketMeta } from '@/common/travel.js'
+	import { ticketDecode } from '@/service/api.js'
 	import { isBound, fetchBoundTrips, getRailLogMode, setRailLogMode, isRailLogNetworkError } from '@/common/raillog.js'
 	import { parseImport, tripKey } from '@/common/travel-import.js'
 	import { getTrains, getTrainInfoByDate, carModelOf, todayStr } from '@/service/api.js'
@@ -248,11 +256,18 @@
 				suggest: false,
 				form: this.blankForm(),
 				editingId: '',   // 非空表示正在编辑该行程
+				fillingName: false, // 正在解析票码取姓名
 				manageMode: false,   // 管理模式：卡片左侧出多选框
 				selectedIds: []      // 已勾选的行程 id
 			}
 		},
 		computed: {
+			/** 编辑一条由车票导入的行程时，才给「自动填充姓名」 */
+			canFillName() {
+				if (!this.editingId) return false
+				const m = getTicketMeta(this.editingId) || {}
+				return /^\d{144}$/.test(String(m.raw || ''))
+			},
 			/** 是否已全选（本地行程才可选，RailLog 只读） */
 			allSelected() {
 				const ids = this.selectableIds
@@ -756,6 +771,36 @@
 			},
 
 			/**
+			 * 用票码解析乘客姓名（psg_name）
+			 * 解析完填入姓名栏并自动返回编辑页
+			 */
+			async fillNameFromTicket() {
+				if (this.fillingName) return
+				const m = getTicketMeta(this.editingId) || {}
+				const raw = String(m.raw || '')
+				if (!/^\d{144}$/.test(raw)) {
+					this.toast($t('travel.fillNameNoCode'))
+					return
+				}
+				this.fillingName = true
+				try {
+					const r = await ticketDecode(raw)
+					const psg = (r && r.data && typeof r.data === 'object') ? r.data : {}
+					const name = String(psg.psg_name || psg.psgName || (r && (r.psg_name || r.psgName || r.name)) || '').trim()
+					if (!name) {
+						this.toast($t('travel.fillNameFailed'))
+						return
+					}
+					this.form.name = name
+					this.toast($t('travel.fillNameOk'))
+				} catch (e) {
+					this.toast($t('travel.fillNameFailed'))
+				} finally {
+					this.fillingName = false
+				}
+			},
+
+			/**
 			 * 编辑行程
 			 *
 			 * 复用添加浮层：打开时把已有内容填进表单，提交时改为更新。
@@ -875,8 +920,6 @@
 		background: var(--bg);
 		padding: 20px 16px 96px;
 		box-sizing: border-box;
-		/* 悬浮按钮的定位参照：只在本页内容区内悬浮，不盖住外层的切换条 */
-		position: relative;
 	}
 	.head { margin-bottom: 16px; }
 	.head-title { font-size: 22px; font-weight: 700; color: var(--label); }
@@ -895,7 +938,8 @@
 	/* 右下角按钮组：导入在上，添加在下 */
 	/* ===== 管理模式 ===== */
 	.fab-manage {
-		position: absolute; left: 20px; bottom: 20px;
+		position: fixed; left: 20px;
+		bottom: calc(var(--floatbar-h, 0px) + 20px);
 		width: 54px; height: 54px; border-radius: 50%;
 		background: var(--card);
 		display: flex; align-items: center; justify-content: center;
@@ -962,7 +1006,10 @@
 		&.disabled { opacity: .35; }
 	}
 	.fab-group {
-		position: absolute; right: 20px; bottom: 20px;
+		/* 固定悬浮在切换条之上：--floatbar-h 由 section-detail 注入，
+		   单独打开本页时变量未定义，回退 0 */
+		position: fixed; right: 20px;
+		bottom: calc(var(--floatbar-h, 0px) + 20px);
 		display: flex; flex-direction: column; align-items: center; gap: 12px;
 		z-index: 900;
 	}
@@ -1027,7 +1074,22 @@
 		color: var(--label);
 		box-sizing: border-box;
 	}
-	.field-textarea {
+	/* 姓名行：输入框自撑满 + 自动填充按钮 */
+	.name-input { flex: 1; min-width: 0; }
+	.fill-name-btn {
+		display: flex;
+		align-items: center;
+		gap: 5px;
+		flex-shrink: 0;
+		font-size: 12px;
+		font-weight: 600;
+		color: var(--theme);
+		background: var(--theme-soft, rgba(59,125,216,0.12));
+		padding: 5px 10px;
+		border-radius: 999px;
+		i { font-size: 11px; }
+	}
+		.field-textarea {
 		width: 100%;
 		height: 90px;
 		font-size: 15px;

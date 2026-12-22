@@ -40,6 +40,15 @@
 				<i class="fas" :class="isRunning ? 'fa-train' : 'fa-circle-info'"></i>
 				<text>{{ statusText }}</text>
 			</view>
+
+			<!-- 路局 logo（自动抠图）+ 右下角客运段 -->
+			<image
+				class="hero-logo"
+				v-if="bureauLogo"
+				:src="bureauLogo"
+				mode="aspectFit"
+			></image>
+			<text class="hero-dept" v-if="deptText">{{ deptText }}</text>
 		</view>
 
 		<!-- 三个 Tab：下划线滑动 + 内容横向推入推出 -->
@@ -328,6 +337,13 @@
 		<app-modal ref="modal" />
 		<app-date-picker ref="datePick" />
 		<app-action-sheet ref="sheet" />
+
+		<!-- #ifndef H5 -->
+		<!-- 路局 logo 自动抠图用的离屏画布（App 端）-->
+		<view class="cutout-canvas-holder">
+			<canvas canvas-id="bureauLogoCanvas" id="bureauLogoCanvas" class="cutout-canvas"></canvas>
+		</view>
+		<!-- #endif -->
 	</view>
 </template>
 
@@ -336,7 +352,8 @@
 
 	import {
 		getTrainDetail, getTrainLocate, getAmapStaticMap, getPlatformMap,
-		getTrainSetInfo, carPicUrl, cateringImageUrl, getTrainStatus } from '@/service/api.js'
+		getTrainSetInfo, carPicUrl, cateringImageUrl, getTrainStatus, getTrainDept, BUREAU_CODES } from '@/service/api.js'
+	import { cutoutLogo } from '@/common/logo-cutout.js'
 	import SlideTabs from '@/components/slide-tabs/slide-tabs.vue'
 	import { askRelayTrain } from '@/common/train-relay.js'
 
@@ -353,6 +370,8 @@
 
 				timetable: null,
 				stopStatuses: {},
+				trainDept: null,     // { bureau, dept }
+				bureauLogo: '',      // 抠图后的 logo dataURL
 				platformMap: {},
 				platformLoading: false,
 				lineData: null,
@@ -448,6 +467,12 @@
 				return dep > arr
 			},
 			stops() { return (this.timetable && this.timetable.stops) || [] },
+			/** 客运段文案：「上铁局上海客运段」这种，取 bureau + dept */
+			deptText() {
+				const d = this.trainDept
+				if (!d) return ''
+				return (d.bureau || '') + (d.dept || '')
+			},
 			origin() { return (this.timetable && this.timetable.origin) || '' },
 			destination() { return (this.timetable && this.timetable.destination) || '' },
 			departTime() { return (this.timetable && this.timetable.depart_time) || '' },
@@ -548,6 +573,22 @@
 		onUnload() { this.stopPolling() },
 		onHide() { this.stopPolling() },
 		methods: {
+			/** 查询路局与客运段（失败静默），并抠出路局 logo */
+			async loadTrainDept() {
+				const no = this.trainNo
+				if (!no) return
+				try {
+					const d = await getTrainDept(no)
+					if (!d) return
+					this.trainDept = d
+					const code = BUREAU_CODES[d.bureau]
+					if (code) {
+						const src = `/static/bureaus/${code}.jpg`
+						// App 端传入画布 id 与组件实例（uni.createCanvasContext 需要）
+						this.bureauLogo = await cutoutLogo(src, { canvasId: 'bureauLogoCanvas', component: this })
+					}
+				} catch (e) {}
+			},
 			/** 查询各站正晚点（并行，失败静默） */
 			async loadStopStatuses() {
 				const no = this.trainNo
@@ -707,6 +748,8 @@
 						this.askDepartDate(patch.timetable)
 						// 正晚点（异步，不阻塞首屏）
 						this.loadStopStatuses()
+						// 路局 + 客运段 + logo 抠图（异步）
+						this.loadTrainDept()
 					}
 					if (patch.line) this.lineData = patch.line
 					if (patch.locate) {
@@ -912,6 +955,10 @@
 	}
 
 	/* ===== 车次标题 ===== */
+	/* 抠图离屏画布：不可见但保留尺寸（canvas 需要真实节点） */
+	.cutout-canvas-holder { position: fixed; left: -2000px; top: 0; width: 96px; height: 96px; overflow: hidden; opacity: 0; pointer-events: none; }
+	.cutout-canvas { width: 96px; height: 96px; }
+
 	.hero {
 		background: var(--theme);
 		border-radius: 16px;
@@ -932,6 +979,24 @@
 		background: rgba(255, 255, 255, 0.22);
 		font-size: 12px; color: #fff;
 		i { font-size: 12px; color: #fff; }
+	}
+	/* 路局 logo：右上角（自动抠图后的透明底 PNG） */
+	.hero { position: relative; }
+	.hero-logo {
+		position: absolute;
+		right: 16px;
+		top: 16px;
+		width: 56px;
+		height: 56px;
+	}
+	/* 路局 + 客运段：右下角 */
+	.hero-dept {
+		position: absolute;
+		right: 16px;
+		bottom: 14px;
+		font-size: 12px;
+		color: #fff;
+		opacity: 0.9;
 	}
 
 	/* ===== Tabs ===== */

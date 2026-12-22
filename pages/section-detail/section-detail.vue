@@ -300,6 +300,9 @@
 		height: 100%;
 		overflow-y: auto;
 		-webkit-overflow-scrolling: touch;
+		/* 底部悬浮切换条的高度：功能页的「固定悬浮」元素用 var(--floatbar-h)
+		   往下让出这段，避免被切换条遮住；单独打开功能页时该变量未定义，用 0 */
+		--floatbar-h: 78px;
 	}
 
 	/* ===== 悬浮切换条 ===== */

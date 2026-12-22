@@ -3,7 +3,7 @@
   "name": "RailKale",
   "displayName": "RailKale",
   "englishName": "RailKale",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "beian_number": "",
   "description": "RailKale - 全面的铁路信息查询App，支持车次查询、时刻表、实时位置、车站大屏、检票口查询等功能",
   "scripts": {

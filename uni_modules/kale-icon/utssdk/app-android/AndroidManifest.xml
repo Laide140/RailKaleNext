@@ -22,7 +22,7 @@
             android:name="com.railkale.icon.IconDefault"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/rk_kale"
+            android:icon="@mipmap/rk_next"
             android:targetActivity="io.dcloud.PandoraEntry">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -34,7 +34,7 @@
             android:name="com.railkale.icon.IconRkKale"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/rk_in_rg"
+            android:icon="@mipmap/rk_kale"
             android:targetActivity="io.dcloud.PandoraEntry">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

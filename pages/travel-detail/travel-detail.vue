@@ -25,6 +25,17 @@
 				<text class="kv-label">{{ k.label }}</text>
 				<text class="kv-value">{{ k.value }}</text>
 			</view>
+			<!-- 乘车人：票码导入的行程可自动填充姓名 -->
+			<view class="kv kv-name">
+				<text class="kv-label">{{ $t('travel.passenger') }}</text>
+				<view class="kv-name-right">
+					<text class="kv-value">{{ item.name || '—' }}</text>
+					<view class="fill-name-btn" v-if="hasRawCode" @tap="fillNameFromTicket">
+						<i class="fas" :class="fillingName ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'"></i>
+						<text>{{ $t('travel.fillName') }}</text>
+					</view>
+				</view>
+			</view>
 		</view>
 
 		<!-- 打票元数据：扫码导入的行程才有原始票码 -->
@@ -69,7 +80,7 @@
 	import { getTravel, getTicketMeta, setTicketMeta, pickTicketMeta, updateTravel } from '@/common/travel.js'
 	import { parseTicketCode } from '@/common/ticket-code.js'
 	import { getName } from '@/common/station.js'
-	import { wgs84ToGcj02 } from '@/service/api.js'
+	import { wgs84ToGcj02, ticketDecode } from '@/service/api.js'
 	import { getKey } from '@/common/keys.js'
 
 	export default {
@@ -79,7 +90,8 @@
 				item: null,
 				mapReady: false,
 				map: null,
-				rebuilding: false   // 正在重建票面元数据
+				rebuilding: false,  // 正在重建票面元数据
+				fillingName: false  // 正在解析票码取姓名
 			}
 		},
 		computed: {
@@ -113,7 +125,6 @@
 				push('座席', it.seatType)
 				push($t('travel.carriage'), it.carNum)
 				push($t('travel.seat'), it.seatNum)
-				push('乘车人', it.name)
 				// RailLog 行程额外字段
 				push($t('travel.mileage'), it.mileageKm ? it.mileageKm + ' km' : '')
 				push($t('travel.price'), it.price ? '¥' + it.price : '')
@@ -132,6 +143,35 @@
 			}
 		},
 		methods: {
+			/**
+			 * 用票码解析乘客姓名（psg_name），解析完直接回填
+			 */
+			async fillNameFromTicket() {
+				if (this.fillingName) return
+				const m = getTicketMeta(this.travelId) || {}
+				const raw = String(m.raw || '')
+				if (!/^\d{144}$/.test(raw)) {
+					this.toast($t('travel.fillNameNoCode'))
+					return
+				}
+				this.fillingName = true
+				try {
+					const r = await ticketDecode(raw)
+					const psg = (r && r.data && typeof r.data === 'object') ? r.data : {}
+					const name = String(psg.psg_name || psg.psgName || (r && (r.psg_name || r.psgName || r.name)) || '').trim()
+					if (!name) {
+						this.toast($t('travel.fillNameFailed'))
+						return
+					}
+					updateTravel(this.travelId, { name })
+					this.item = Object.assign({}, this.item, { name })
+					this.toast($t('travel.fillNameOk'))
+				} catch (e) {
+					this.toast($t('travel.fillNameFailed'))
+				} finally {
+					this.fillingName = false
+				}
+			},
 			toast(text) {
 				const t = this.$refs && this.$refs.toast
 				if (t) return t.show(text)
@@ -342,7 +382,23 @@
 		border-bottom: 1px solid var(--separator);
 	}
 	.kv:last-child { border-bottom: none; }
-	.kv-label { font-size: 13px; color: var(--secondary); flex-shrink: 0; }
+	/* 乘车人行：值 + 自动填充按钮 */
+	.kv-name { align-items: center; }
+	.kv-name-right { display: flex; align-items: center; gap: 8px; }
+	.fill-name-btn {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		flex-shrink: 0;
+		font-size: 11px;
+		font-weight: 600;
+		color: var(--theme);
+		background: var(--theme-soft, rgba(59,125,216,0.12));
+		padding: 3px 8px;
+		border-radius: 999px;
+		i { font-size: 10px; }
+	}
+		.kv-label { font-size: 13px; color: var(--secondary); flex-shrink: 0; }
 	.kv-value {
 		font-size: 13px;
 		color: var(--label);
