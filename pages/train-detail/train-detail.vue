@@ -581,7 +581,10 @@
 					const d = await getTrainDept(no)
 					if (!d) return
 					this.trainDept = d
-					const code = BUREAU_CODES[d.bureau]
+					// 接口返回的是简称（如「广州局」），BUREAU_NAMES 里是「广铁集团」；
+					// 这里做一次别名映射，不改全局 BUREAU_NAMES（车站页还在用）
+					const BUREAU_ALIAS = { '广州局': 'Q' }
+					const code = BUREAU_CODES[d.bureau] || BUREAU_ALIAS[d.bureau]
 					if (code) {
 						const src = `/static/bureaus/${code}.jpg`
 						// App 端传入画布 id 与组件实例（uni.createCanvasContext 需要）
