@@ -861,6 +861,53 @@ export function getStationRoute(from, to, km, ver) {
 }
 
 /**
+ * 算路候选模式：返回多个候选方案（all=1）
+ * GET /api/v3/stationRoute?from=…&to=…&all=1
+ */
+export function getStationRouteAll(from, to) {
+	const url = 'https://next.laide.net.cn/api/v3/stationRoute?from=' + encodeURIComponent(from)
+		+ '&to=' + encodeURIComponent(to) + '&all=1'
+	return requestStationRouteUrl(url)
+}
+
+/**
+ * 多途径站算路
+ * GET /api/v3/stationRoute?stations=广州南,长沙南,武汉,北京西
+ * @param {string[]} stations 按顺序的途径站名
+ */
+export function getStationRouteMulti(stations) {
+	const names = (stations || []).map(s => String(s || '').trim()).filter(Boolean)
+	if (names.length < 2) return Promise.resolve(null)
+	const url = 'https://next.laide.net.cn/api/v3/stationRoute?stations=' + encodeURIComponent(names.join(','))
+	return requestStationRouteUrl(url)
+}
+
+/** stationRoute 统一请求处理 */
+function requestStationRouteUrl(url) {
+	return new Promise((resolve) => {
+		uni.request({
+			url,
+			responseType: 'text',
+			dataType: 'text',
+			timeout: 120000,
+			success: (r) => {
+				try {
+					const res = typeof r.data === 'string' ? JSON.parse(r.data) : r.data
+					if (!res) {
+						if (r.statusCode === 504) return resolve({ ok: false, error: '算路超时，请稍后重试' })
+						if (r.statusCode === 502) return resolve({ ok: false, error: '算路服务暂不可用' })
+						return resolve(null)
+					}
+					if (res.ok === false) return resolve({ ok: false, error: res.error || '', hint: res.hint || '', statusCode: r.statusCode })
+					resolve(res)
+				} catch (e) { resolve(null) }
+			},
+			fail: () => resolve(null)
+		})
+	})
+}
+
+/**
  * 全量列车实时定位 —— 一次性返回当前所有列车位置
  * GET /api/v3/allLocate
  *
@@ -1963,6 +2010,8 @@ export default {
 	getAmapStaticMap,
 	wgs84ToGcj02,
 	getStationRoute,
+	getStationRouteAll,
+	getStationRouteMulti,
 	getLuckyTrain,
 	getUpdateList,
 	getTmism,

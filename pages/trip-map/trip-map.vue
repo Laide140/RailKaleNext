@@ -14,7 +14,7 @@
 <script>
 	import { t as $t } from '@/common/i18n.js'
 	import { loadAllTravels } from '@/common/travel.js'
-	import { getMapLine } from '@/service/api.js'
+	import { getMapLine, getStationRouteAll, getStationRouteMulti, getTrainTimeTable } from '@/service/api.js'
 
 	export default {
 		data() {
@@ -37,6 +37,7 @@
 						try { cache[no] = await getMapLine(no) } catch (e) { cache[no] = null }
 					}))
 					const routes = []
+					const fallbackTravels = []
 					travels.forEach((t) => {
 						const no = String(t.train || '').trim().toUpperCase()
 						const res = cache[no]
@@ -48,9 +49,17 @@
 								if (seg && Array.isArray(seg.line) && seg.line.length > 1) paths.push(seg.line)
 							})
 						}
-						if (!paths.length) return
+						if (!paths.length) { fallbackTravels.push(t); return }
 						routes.push({ id: t.id, train: no, date: t.date || '', start: t.start || '', end: t.end || '', paths })
 					})
+					// mapLine 失败/无数据：用算路后端回退（时刻表途径站 → 多站算路；再退化为两点候选）
+					await Promise.all(fallbackTravels.map(async (t) => {
+						let paths = []
+						try { paths = await this.fallbackPaths(t) } catch (e) {}
+						if (!paths.length) return
+						const no = String(t.train || '').trim().toUpperCase()
+						routes.push({ id: t.id, train: no, date: t.date || '', start: t.start || '', end: t.end || '', paths })
+					}))
 					this.routes = routes
 					await this.openMap(routes)
 				} catch (e) {
@@ -58,6 +67,41 @@
 				} finally {
 					this.loading = false
 				}
+			},
+			/** mapLine 缺失时的算路回退：多途径站算路，失败再用 all=1 候选 */
+			async fallbackPaths(t) {
+				const no = String(t.train || '').trim().toUpperCase()
+				if (!no) return []
+				// ① 取该车次时刻表，拿全部途径站，再走多站算路
+				try {
+					const tt = await getTrainTimeTable(no, t.date || '')
+					const data = tt && (tt.data || tt)
+					const stops = (data && Array.isArray(data.stops)) ? data.stops : []
+					const names = stops.map(x => String(x.station_name || '').trim()).filter(Boolean)
+					if (names.length >= 2) {
+						const r = await getStationRouteMulti(names)
+						if (r && r.ok && Array.isArray(r.legs)) {
+							const paths = []
+							r.legs.forEach((leg) => {
+								const sch = leg && Array.isArray(leg.schemes) ? leg.schemes[0] : null
+								const c = sch && sch.geometry && sch.geometry.coordinates
+								if (Array.isArray(c) && c.length > 1) paths.push(c)
+							})
+							if (paths.length) return paths
+						}
+					}
+				} catch (e) {}
+				// ② 两点候选模式
+				try {
+					const r = await getStationRouteAll(t.start, t.end)
+					if (r && r.ok && Array.isArray(r.schemes)) {
+						for (const sch of r.schemes) {
+							const c = sch && sch.geometry && sch.geometry.coordinates
+							if (Array.isArray(c) && c.length > 1) return [c]
+						}
+					}
+				} catch (e) {}
+				return []
 			},
 			async openMap(routes) {
 				// #ifdef H5

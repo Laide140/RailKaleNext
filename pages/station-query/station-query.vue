@@ -477,15 +477,15 @@
 	// 车次类型（按字母顺序固定展示，0 趟也显示）
 	const TRAIN_TYPE_ORDER = [
 		{ code: 'G', label: $t('trainType.g') },
-		{ code: 'D', label: $t('trainType.d') },
+		{ code: 'K', label: $t('trainType.k') },
 		{ code: 'C', label: $t('trainType.c') },
 		{ code: 'S', label: $t('trainType.s') },
-		{ code: 'K', label: $t('trainType.k') },
+		{ code: 'V', label: $t('trainType.v') },
 		{ code: 'T', label: $t('trainType.t') },
 		{ code: 'Z', label: $t('trainType.z') },
 		{ code: 'Y', label: $t('trainType.y') },
 		{ code: 'L', label: $t('trainType.l') },
-		{ code: 'N', label: '纯数字' }
+		{ code: 'N', label: $t('trainType.n') }
 	]
 
 	/**
@@ -496,7 +496,8 @@
 		const s = String(code || '').trim()
 		if (!s) return ''
 		const c = s.charAt(0).toUpperCase()
-		return /\d/.test(c) ? 'N' : c
+		// 纯数字车次在 2026 调图中改为 V 字头
+		return /\d/.test(c) ? 'V' : c
 	}
 
 	/**
