@@ -495,9 +495,7 @@
 	function trainTypeOf(code) {
 		const s = String(code || '').trim()
 		if (!s) return ''
-		const c = s.charAt(0).toUpperCase()
-		// 纯数字车次在 2026 调图中改为 V 字头
-		return /\d/.test(c) ? 'V' : c
+		return s.charAt(0).toUpperCase()
 	}
 
 	/**

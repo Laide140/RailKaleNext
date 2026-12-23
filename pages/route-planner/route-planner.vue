@@ -3,7 +3,12 @@
 
 		<!-- 输入区 -->
 		<view class="form-card">
-			<view class="form-row">
+			<!-- 输入模式：两点 / 多途径站 -->
+			<view class="route-mode-tabs" v-if="!isRailgo">
+				<view class="route-mode-tab" :class="{ active: routeMode === 'two' }" @tap="switchRouteMode('two')">{{ $t('route.modeTwo') }}</view>
+				<view class="route-mode-tab" :class="{ active: routeMode === 'multi' }" @tap="switchRouteMode('multi')">{{ $t('route.modeMulti') }}</view>
+			</view>
+			<view class="form-row" v-if="routeMode === 'two'">
 				<view class="form-item">
 					<text class="form-label">{{ $t('train.startStation') }}</text>
 					<input
@@ -28,7 +33,7 @@
 					/>
 				</view>
 			</view>
-			<view class="form-row">
+			<view class="form-row" v-if="routeMode === 'two'">
 				<!-- RailGo 数据源不支持指定里程，直接隐藏输入 -->
 				<view class="form-item" v-if="!isRailgo">
 					<text class="form-label">{{ $t('train.targetDistance') }}</text>
@@ -41,6 +46,23 @@
 					/>
 				</view>
 				<button class="search-btn" :class="{ 'btn-full': isRailgo }" @tap="searchRoute" :loading="loading">{{ $t('train.calcRoute') }}</button>
+			</view>
+			<!-- 多途径站 -->
+			<view class="multi-box" v-if="routeMode === 'multi'">
+				<text class="form-label">{{ $t('route.multiLabel') }}</text>
+				<textarea
+					class="multi-input"
+					v-model="multiText"
+					:placeholder="$t('route.multiPlaceholder')"
+					placeholder-class="ph"
+				/>
+				<button class="search-btn multi-btn" @tap="searchRoute" :loading="loading">{{ $t('train.calcRoute') }}</button>
+			</view>
+			<!-- 路径候选模式 -->
+			<view class="candidate-row" v-if="routeMode === 'two' && !isRailgo" @tap="allCandidates = !allCandidates">
+				<view class="candidate-check" :class="{ on: allCandidates }"><i class="fas fa-check" v-if="allCandidates"></i></view>
+				<text class="candidate-label">{{ $t('route.candidates') }}</text>
+				<text class="candidate-hint">{{ $t('route.candidatesHint') }}</text>
 			</view>
 			<!-- 指定里程模式：大概里程（快）/ 精确里程（慢） -->
 			<view class="form-row ver-row" v-if="km && !isRailgo">
@@ -62,6 +84,27 @@
 						<text class="ver-name">{{ $t('train.exactDistance') }}</text>
 						<text class="ver-desc">{{ $t('train.speedSlow') }}</text>
 					</view>
+				</view>
+			</view>
+		</view>
+
+		<!-- 候选方案列表 -->
+		<view class="scheme-list" v-if="schemes.length">
+			<text class="scheme-title">{{ $t('route.schemeList') }}（{{ schemes.length }}）</text>
+			<view
+				class="scheme-item"
+				v-for="(sc, i) in schemes"
+				:key="i"
+				:class="{ active: i === schemeIndex }"
+				@tap="pickScheme(i)"
+			>
+				<view class="scheme-main">
+					<text class="scheme-label">{{ sc.label || ('方案 ' + (i + 1)) }}</text>
+					<text class="scheme-note" v-if="sc.note">{{ sc.note }}</text>
+				</view>
+				<view class="scheme-side">
+					<text class="scheme-km">{{ Number(sc.lengthKm || 0).toFixed(1) }} km</text>
+					<text class="scheme-switch">{{ sc.switchCount || 0 }} {{ $t('route.switchCount') }}</text>
 				</view>
 			</view>
 		</view>
@@ -153,7 +196,7 @@
 	import pageAsComponent from '@/common/page-as-component.js'
 	import { t as $t } from '@/common/i18n.js'
 
-	import { getStationRoute, resolveTimetable, getAmapStaticMap, currentSource } from '@/service/api.js'
+	import { getStationRoute, getStationRouteAll, getStationRouteMulti, resolveTimetable, getAmapStaticMap, currentSource } from '@/service/api.js'
 
 	export default pageAsComponent({
 		data() {
@@ -162,6 +205,11 @@
 				to: '',
 				km: '',
 				ver: 1,          // 1=大概里程（默认，快）；2=精确里程（慢）
+				routeMode: 'two', // two=两点算路 multi=多途径站
+				multiText: '',
+				allCandidates: false, // all=1 路径候选模式
+				schemes: [],
+				schemeIndex: 0,
 				loading: false,
 				result: null,
 				errorText: '',
@@ -195,6 +243,84 @@
 			if (this.from && this.to) this.searchRoute()
 		},
 		methods: {
+			/** 切换算路输入模式 */
+			switchRouteMode(m) {
+				if (this.routeMode === m) return
+				this.routeMode = m
+				this.result = null
+				this.schemes = []
+				this.schemeIndex = 0
+				this.errorText = ''
+				this.errorHint = ''
+			},
+			/** all=1 单个 scheme → 页面结果结构 */
+			normalizeScheme(sc) {
+				const km = Number(sc && sc.lengthKm || 0)
+				return {
+					ok: true,
+					mode: 'all',
+					label: sc && sc.label || '',
+					note: sc && sc.note || '',
+					geometry: (sc && sc.geometry) || { type: 'LineString', coordinates: [] },
+					distance: { kilometers: km, meters: km * 1000 },
+					stationCount: (sc && sc.stationCount) || 0,
+					nodeCount: (sc && sc.nodeCount) || 0,
+					lines: (sc && sc.lines) || [],
+					switchCount: (sc && sc.switchCount) || 0,
+					ferry: { hasFerry: ((sc && sc.ferryKm) || 0) > 0, km: (sc && sc.ferryKm) || 0 },
+					warnings: [],
+					kmPlan: null,
+					stations: []
+				}
+			},
+			/** 多站算路结果 → 页面结果结构 */
+			normalizeMulti(res) {
+				const sourceStations = Array.isArray(res.stations) ? res.stations : []
+				let cumulative = 0
+				const stations = sourceStations.map((st) => {
+					const item = Object.assign({}, st, { km: cumulative })
+					return item
+				})
+				let coords = []
+				const lines = []
+				let ferryKm = 0
+				let switchCount = 0
+				;(res.legs || []).forEach((leg, i) => {
+					const sc = (leg.schemes && leg.schemes[0]) || {}
+					const c = sc.geometry && sc.geometry.coordinates
+					if (Array.isArray(c) && c.length) coords = coords.concat(c)
+					if (Array.isArray(sc.lines)) sc.lines.forEach((l) => lines.push(l))
+					ferryKm += Number(sc.ferryKm || 0)
+					switchCount += Number(sc.switchCount || 0)
+					if (i < (res.legs || []).length) {
+						const len = Number(leg.lengthKm || 0)
+						// 下一站的里程 = 当前累计 + 本段长度
+						if (stations[i + 1]) stations[i + 1].km = cumulative + len
+						cumulative += len
+					}
+				})
+				const km = Number(res.totalKm || cumulative || 0)
+				return {
+					ok: true,
+					mode: 'multi',
+					legCount: res.legCount || (res.legs || []).length,
+					distance: { kilometers: km, meters: km * 1000 },
+					stationCount: res.stationCount || stations.length,
+					nodeCount: coords.length,
+					geometry: { type: 'LineString', coordinates: coords },
+					stations,
+					lines,
+					switchCount,
+					ferry: { hasFerry: ferryKm > 0, km: ferryKm },
+					warnings: [],
+					kmPlan: null
+				}
+			},
+			pickScheme(i) {
+				if (!this.schemes[i]) return
+				this.schemeIndex = i
+				this.result = this.normalizeScheme(this.schemes[i])
+			},
 			swapStation() {
 				const t = this.from
 				this.from = this.to
@@ -221,25 +347,43 @@
 			async searchRoute() {
 				const f = String(this.from || '').trim()
 				const t = String(this.to || '').trim()
-				if (!f || !t) {
+				const multi = this.routeMode === 'multi' && !this.isRailgo
+				if (!multi && (!f || !t)) {
 					this.toast($t('msg.enterBothStations'))
 					return
 				}
 				const km = String(this.km || '').trim()
-				if (km && !(Number(km) > 0)) {
+				if (!multi && km && !(Number(km) > 0)) {
 					this.toast($t('msg.distanceMustBePositive'))
 					return
+				}
+				let names = []
+				if (multi) {
+					names = String(this.multiText || '').split(/[，,\n]+/).map(x => x.trim()).filter(Boolean)
+					if (names.length < 2) {
+						this.toast($t('route.multiNeedTwo'))
+						return
+					}
 				}
 				this.loading = true
 				this.errorText = ''
 				this.errorHint = ''
 				this.result = null
+				this.schemes = []
+				this.schemeIndex = 0
 				try {
 					// RailGo 源：走 resolveTimetable（POST，body 传途经站），不支持指定里程
 					const railgo = this.isRailgo
-					const res = railgo
-						? await resolveTimetable(f, t)
-						: await getStationRoute(f, t, km ? Number(km) : 0, km ? this.ver : 0)
+					let res
+					if (multi) {
+						res = await getStationRouteMulti(names)
+					} else if (railgo) {
+						res = await resolveTimetable(f, t)
+					} else if (this.allCandidates) {
+						res = await getStationRouteAll(f, t)
+					} else {
+						res = await getStationRoute(f, t, km ? Number(km) : 0, km ? this.ver : 0)
+					}
 					if (!res) {
 						this.errorText = $t('msg.networkRetry')
 						return
@@ -249,7 +393,18 @@
 						this.errorHint = res.hint || ''
 						return
 					}
-					this.result = res
+					if (multi) {
+						this.result = this.normalizeMulti(res)
+					} else if (this.allCandidates && !railgo) {
+						this.schemes = Array.isArray(res.schemes) ? res.schemes : []
+						if (!this.schemes.length) {
+							this.errorText = $t('msg.routeFailed')
+							return
+						}
+						this.result = this.normalizeScheme(this.schemes[0])
+					} else {
+						this.result = res
+					}
 				} catch (e) {
 					this.errorText = $t('msg.networkRetry')
 				} finally {
@@ -341,6 +496,32 @@
 	.ver-desc { font-size: 11px; color: var(--secondary); }
 
 	/* 结果摘要 */
+	/* 输入模式 */
+	.route-mode-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+	.route-mode-tab { flex: 1; text-align: center; padding: 8px 0; border-radius: 10px; background: var(--card2); color: var(--secondary); font-size: 14px; }
+	.route-mode-tab.active { background: var(--theme); color: #fff; font-weight: 600; }
+	.multi-box { margin-top: 12px; }
+	.multi-input { width: 100%; height: 92px; padding: 10px 12px; border-radius: 10px; background: var(--fill); font-size: 15px; line-height: 1.5; color: var(--label); box-sizing: border-box; }
+	.multi-btn { margin-top: 10px; width: 100%; }
+	.candidate-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+	.candidate-check { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--secondary); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+	.candidate-check.on { background: var(--theme); border-color: var(--theme); }
+	.candidate-check i { font-size: 11px; color: #fff; }
+	.candidate-label { font-size: 13px; font-weight: 600; color: var(--label); }
+	.candidate-hint { font-size: 11px; color: var(--secondary); }
+
+	/* 候选方案 */
+	.scheme-list { background: var(--card); border-radius: 14px; padding: 12px; margin-bottom: 14px; }
+	.scheme-title { display: block; font-size: 13px; font-weight: 700; margin-bottom: 8px; color: var(--label); }
+	.scheme-item { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 10px; background: var(--card2); border: 2px solid transparent; margin-bottom: 8px; }
+	.scheme-item.active { border-color: var(--theme); background: var(--theme-soft); }
+	.scheme-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+	.scheme-label { font-size: 13px; font-weight: 600; color: var(--label); }
+	.scheme-note { font-size: 11px; color: var(--secondary); }
+	.scheme-side { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0; }
+	.scheme-km { font-size: 13px; font-weight: 600; color: var(--theme-text); }
+	.scheme-switch { font-size: 11px; color: var(--secondary); }
+
 	.summary {
 		background: var(--theme);
 		border-radius: 14px;
