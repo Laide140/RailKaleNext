@@ -59,7 +59,7 @@
 				<button class="search-btn multi-btn" @tap="searchRoute" :loading="loading">{{ $t('train.calcRoute') }}</button>
 			</view>
 			<!-- 路径候选模式 -->
-			<view class="candidate-row" v-if="routeMode === 'two' && !isRailgo" @tap="allCandidates = !allCandidates">
+			<view class="candidate-row" v-if="!isRailgo" @tap="allCandidates = !allCandidates">
 				<view class="candidate-check" :class="{ on: allCandidates }"><i class="fas fa-check" v-if="allCandidates"></i></view>
 				<text class="candidate-label">{{ $t('route.candidates') }}</text>
 				<text class="candidate-hint">{{ $t('route.candidatesHint') }}</text>
@@ -88,8 +88,8 @@
 			</view>
 		</view>
 
-		<!-- 候选方案列表 -->
-		<view class="scheme-list" v-if="schemes.length">
+		<!-- 两点算路候选方案 -->
+		<view class="scheme-list" v-if="schemes.length && routeMode === 'two'">
 			<text class="scheme-title">{{ $t('route.schemeList') }}（{{ schemes.length }}）</text>
 			<view
 				class="scheme-item"
@@ -104,7 +104,30 @@
 				</view>
 				<view class="scheme-side">
 					<text class="scheme-km">{{ Number(sc.lengthKm || 0).toFixed(1) }} km</text>
-					<text class="scheme-switch">{{ sc.switchCount || 0 }} {{ $t('route.switchCount') }}</text>
+					<text class="scheme-switch">{{ sc.stationCount || 0 }} 站</text>
+				</view>
+			</view>
+		</view>
+
+		<!-- 多站算路候选方案（每段可分别选择） -->
+		<view class="scheme-list" v-if="routeMode === 'multi' && allCandidates && multiLegs.length">
+			<view class="scheme-leg" v-for="(leg, li) in multiLegs" :key="'leg' + li">
+				<text class="scheme-title">{{ legTitle(leg) }}（{{ leg.schemes.length }}）</text>
+				<view
+					class="scheme-item"
+					v-for="(sc, si) in leg.schemes"
+					:key="si"
+					:class="{ active: multiSelections[li] === si }"
+					@tap="pickLegScheme(li, si)"
+				>
+					<view class="scheme-main">
+						<text class="scheme-label">{{ sc.label || ('方案 ' + (si + 1)) }}</text>
+						<text class="scheme-note" v-if="sc.note">{{ sc.note }}</text>
+					</view>
+					<view class="scheme-side">
+						<text class="scheme-km">{{ Number(sc.lengthKm || 0).toFixed(1) }} km</text>
+						<text class="scheme-switch">{{ sc.stationCount || (sc.stations && sc.stations.length) || 0 }} 站</text>
+					</view>
 				</view>
 			</view>
 		</view>
@@ -210,6 +233,9 @@
 				allCandidates: false, // all=1 路径候选模式
 				schemes: [],
 				schemeIndex: 0,
+				candidateStations: [],
+				multiResponse: null,
+				multiSelections: [],
 				loading: false,
 				result: null,
 				errorText: '',
@@ -220,6 +246,7 @@
 			// RailGo 数据源不支持指定里程，相关控件隐藏
 			isRailgo() { return currentSource() === 'railgo' },
 			stations() { return (this.result && this.result.stations) || [] },
+			multiLegs() { return (this.multiResponse && this.multiResponse.legs) || [] },
 			coords() {
 				const g = this.result && this.result.geometry
 				return (g && g.coordinates) || []
@@ -250,11 +277,20 @@
 				this.result = null
 				this.schemes = []
 				this.schemeIndex = 0
+				this.candidateStations = []
+				this.multiResponse = null
+				this.multiSelections = []
 				this.errorText = ''
 				this.errorHint = ''
 			},
+			/** 候选段标题 */
+			legTitle(leg) {
+				const f = leg && leg.from && leg.from.name ? leg.from.name : ''
+				const t = leg && leg.to && leg.to.name ? leg.to.name : ''
+				return this.cleanName(f) + ' → ' + this.cleanName(t)
+			},
 			/** all=1 单个 scheme → 页面结果结构 */
-			normalizeScheme(sc) {
+			normalizeScheme(sc, stations) {
 				const km = Number(sc && sc.lengthKm || 0)
 				return {
 					ok: true,
@@ -270,42 +306,50 @@
 					ferry: { hasFerry: ((sc && sc.ferryKm) || 0) > 0, km: (sc && sc.ferryKm) || 0 },
 					warnings: [],
 					kmPlan: null,
-					stations: []
+					stations: stations || (sc && sc.stations) || []
 				}
 			},
-			/** 多站算路结果 → 页面结果结构 */
-			normalizeMulti(res) {
-				const sourceStations = Array.isArray(res.stations) ? res.stations : []
+			/** 多站算路结果 → 页面结果结构（selections 为每段所选方案下标） */
+			normalizeMulti(res, selections) {
+				const sel = selections || []
+				const legs = res.legs || []
 				let cumulative = 0
-				const stations = sourceStations.map((st) => {
-					const item = Object.assign({}, st, { km: cumulative })
-					return item
-				})
 				let coords = []
 				const lines = []
+				const mergedStations = []
 				let ferryKm = 0
 				let switchCount = 0
-				;(res.legs || []).forEach((leg, i) => {
-					const sc = (leg.schemes && leg.schemes[0]) || {}
+				legs.forEach((leg, li) => {
+					const sc = (leg.schemes && leg.schemes[sel[li] || 0]) || (leg.schemes && leg.schemes[0]) || {}
 					const c = sc.geometry && sc.geometry.coordinates
 					if (Array.isArray(c) && c.length) coords = coords.concat(c)
 					if (Array.isArray(sc.lines)) sc.lines.forEach((l) => lines.push(l))
 					ferryKm += Number(sc.ferryKm || 0)
 					switchCount += Number(sc.switchCount || 0)
-					if (i < (res.legs || []).length) {
-						const len = Number(leg.lengthKm || 0)
-						// 下一站的里程 = 当前累计 + 本段长度
-						if (stations[i + 1]) stations[i + 1].km = cumulative + len
-						cumulative += len
-					}
+					const stList = Array.isArray(sc.stations) && sc.stations.length
+						? sc.stations
+						: (Array.isArray(leg.stations) ? leg.stations : [])
+					stList.forEach((st, si) => {
+						const name = st && (st.name || st.station_name) || ''
+						if (mergedStations.length && si === 0 && mergedStations[mergedStations.length - 1].name === name) return
+						mergedStations.push(Object.assign({}, st, {
+							name,
+							km: cumulative + Number(st.km || 0)
+						}))
+					})
+					cumulative += Number(sc.lengthKm || leg.lengthKm || 0)
 				})
-				const km = Number(res.totalKm || cumulative || 0)
+				let stations = mergedStations
+				if (!stations.length) {
+					stations = (res.stations || []).map((st, i) => Object.assign({}, st, { km: i === 0 ? 0 : 0 }))
+				}
+				const km = Number(cumulative || res.totalKm || 0)
 				return {
 					ok: true,
 					mode: 'multi',
-					legCount: res.legCount || (res.legs || []).length,
+					legCount: res.legCount || legs.length,
 					distance: { kilometers: km, meters: km * 1000 },
-					stationCount: res.stationCount || stations.length,
+					stationCount: stations.length || res.stationCount || 0,
 					nodeCount: coords.length,
 					geometry: { type: 'LineString', coordinates: coords },
 					stations,
@@ -316,10 +360,15 @@
 					kmPlan: null
 				}
 			},
+			pickLegScheme(li, si) {
+				if (!this.multiResponse) return
+				this.$set(this.multiSelections, li, si)
+				this.result = this.normalizeMulti(this.multiResponse, this.multiSelections)
+			},
 			pickScheme(i) {
 				if (!this.schemes[i]) return
 				this.schemeIndex = i
-				this.result = this.normalizeScheme(this.schemes[i])
+				this.result = this.normalizeScheme(this.schemes[i], this.candidateStations)
 			},
 			swapStation() {
 				const t = this.from
@@ -376,7 +425,7 @@
 					const railgo = this.isRailgo
 					let res
 					if (multi) {
-						res = await getStationRouteMulti(names)
+						res = await getStationRouteMulti(names, this.allCandidates)
 					} else if (railgo) {
 						res = await resolveTimetable(f, t)
 					} else if (this.allCandidates) {
@@ -394,14 +443,23 @@
 						return
 					}
 					if (multi) {
-						this.result = this.normalizeMulti(res)
+						this.multiResponse = this.allCandidates ? res : null
+						this.multiSelections = (res.legs || []).map(() => 0)
+						this.result = this.normalizeMulti(res, this.multiSelections)
 					} else if (this.allCandidates && !railgo) {
 						this.schemes = Array.isArray(res.schemes) ? res.schemes : []
 						if (!this.schemes.length) {
 							this.errorText = $t('msg.routeFailed')
 							return
 						}
-						this.result = this.normalizeScheme(this.schemes[0])
+						// 候选方案接口不返回途经站：用同一区间普通算路的站点表补上
+						let baseStations = []
+						try {
+							const base = await getStationRoute(f, t, 0, 0)
+							if (base && base.ok !== false && Array.isArray(base.stations)) baseStations = base.stations
+						} catch (e) {}
+						this.candidateStations = baseStations
+						this.result = this.normalizeScheme(this.schemes[0], baseStations)
 					} else {
 						this.result = res
 					}

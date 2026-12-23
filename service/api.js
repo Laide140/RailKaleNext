@@ -875,10 +875,11 @@ export function getStationRouteAll(from, to) {
  * GET /api/v3/stationRoute?stations=广州南,长沙南,武汉,北京西
  * @param {string[]} stations 按顺序的途径站名
  */
-export function getStationRouteMulti(stations) {
+export function getStationRouteMulti(stations, all) {
 	const names = (stations || []).map(s => String(s || '').trim()).filter(Boolean)
 	if (names.length < 2) return Promise.resolve(null)
-	const url = 'https://next.laide.net.cn/api/v3/stationRoute?stations=' + encodeURIComponent(names.join(','))
+	let url = 'https://next.laide.net.cn/api/v3/stationRoute?stations=' + encodeURIComponent(names.join(','))
+	if (all) url += '&all=1'
 	return requestStationRouteUrl(url)
 }
 
