@@ -25,8 +25,9 @@
 		<template v-else>
 			<!-- 数量 -->
 			<view class="stat-card">
+				<text class="stat-prefix">{{ $t('travel.reportRidePrefix') }}</text>
 				<text class="stat-num">{{ records.length }}</text>
-				<text class="stat-label">{{ $t('travel.reportTrips') }}</text>
+				<text class="stat-suffix">{{ $t('travel.reportRideSuffix') }}</text>
 			</view>
 
 			<!-- 途经 TOP10 + 发到 TOP5 -->
@@ -201,8 +202,9 @@
 
 	.loading { text-align: center; padding: 60px 0; color: var(--secondary); }
 	.stat-card { display: flex; align-items: baseline; justify-content: center; gap: 8px; padding: 18px 0; background: var(--card); border-radius: var(--radius); margin-bottom: 14px; }
-	.stat-num { font-size: 36px; font-weight: 700; color: var(--theme-text); }
-	.stat-label { font-size: 14px; color: var(--secondary); }
+	.stat-prefix { font-size: 24px; font-weight: 700; color: var(--label); }
+	.stat-num { font-size: 40px; font-weight: 700; color: var(--theme-text); line-height: 1; }
+	.stat-suffix { font-size: 14px; color: var(--secondary); }
 
 	.top-grid { display: flex; gap: 10px; margin-bottom: 16px; }
 	.top-card { flex: 1; background: var(--card); border-radius: var(--radius); padding: 12px; min-width: 0; }
