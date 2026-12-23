@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>行程地图</title>
+<link rel="stylesheet" href="./leaflet/leaflet.css" />
+<style>
+html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#14161a;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif}
+#map{width:100%;height:100%}
+.leaflet-container{background:#14161a}
+.leaflet-control-attribution{background:rgba(20,22,26,.72)!important;color:#9aa0a6!important;font-size:10px}
+.leaflet-control-attribution a{color:#c9a85c!important}
+.leaflet-bar a{background:#20242b!important;color:#e8e8e8!important;border-bottom-color:#343a42!important}
+.leaflet-bar a:hover{background:#2a3039!important}
+.map-empty{position:absolute;left:0;right:0;top:42%;text-align:center;color:#c9a85c;font-size:15px;z-index:500;pointer-events:none}
+.trip-tip{font-size:12px;line-height:1.5}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="map-empty" id="empty" style="display:none">暂无行程线路数据</div>
+<script src="./leaflet/leaflet.js"></script>
+<script>
+(function () {
+  var IS_APP = location.search.indexOf('app=1') >= 0
+  var map = L.map('map', { zoomControl: false, attributionControl: true }).setView([35.0, 105.0], 4)
+  L.control.zoom({ position: 'bottomright' }).addTo(map)
+
+  // OSM 数据的 Dark 瓦片（Carto）
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    subdomains: 'abcd',
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+  }).addTo(map)
+
+  var layerGroup = L.layerGroup().addTo(map)
+  var routeList = []
+
+  function pointKey(p) {
+    // 约 100m 精度做叠加判断
+    return Math.round(p[1] * 1000) + ',' + Math.round(p[0] * 1000)
+  }
+
+  function computeOverlap(routes) {
+    var counts = {}
+    routes.forEach(function (r) {
+      var seen = {}
+      ;(r.paths || []).forEach(function (line) {
+        for (var i = 0; i < line.length; i += Math.max(1, Math.floor(line.length / 80))) {
+          var k = pointKey(line[i])
+          if (seen[k]) continue
+          seen[k] = 1
+          counts[k] = (counts[k] || 0) + 1
+        }
+      })
+    })
+    return routes.map(function (r) {
+      var best = 0, seen2 = {}
+      ;(r.paths || []).forEach(function (line) {
+        for (var i = 0; i < line.length; i += Math.max(1, Math.floor(line.length / 80))) {
+          var k = pointKey(line[i])
+          if (seen2[k]) continue
+          seen2[k] = 1
+          if ((counts[k] || 0) > best) best = counts[k] || 0
+        }
+      })
+      return best
+    })
+  }
+
+  function render(routes) {
+    layerGroup.clearLayers()
+    routeList = routes || []
+    if (!routeList.length) {
+      document.getElementById('empty').style.display = 'block'
+      map.setView([35.0, 105.0], 4)
+      return
+    }
+    document.getElementById('empty').style.display = 'none'
+    var overlap = computeOverlap(routeList)
+    var bounds = L.latLngBounds([])
+    routeList.forEach(function (r, ri) {
+      var glowN = Math.min(3, Math.max(0, (overlap[ri] || 1) - 1))
+      ;(r.paths || []).forEach(function (line) {
+        if (!line || line.length < 2) return
+        var latlngs = line.map(function (p) { return [p[1], p[0]] })
+        // 多条线路叠加：在底层加金色光芒
+        if (glowN > 0) {
+          L.polyline(latlngs, { color: '#ffbf3f', weight: 16 + glowN * 7, opacity: 0.10 + glowN * 0.04, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(layerGroup)
+          L.polyline(latlngs, { color: '#ffd36a', weight: 9 + glowN * 3, opacity: 0.16 + glowN * 0.05, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(layerGroup)
+        }
+        var poly = L.polyline(latlngs, { color: '#f5c451', weight: 3.2, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }).addTo(layerGroup)
+        poly.bindTooltip(
+          '<div class="trip-tip"><b>' + (r.train || '') + '</b><br>' + (r.start || '') + ' → ' + (r.end || '') + '<br>' + (r.date || '') + '</div>',
+          { sticky: true }
+        )
+        latlngs.forEach(function (ll) { bounds.extend(ll) })
+      })
+    })
+    if (bounds.isValid()) map.fitBounds(bounds.pad(0.12), { maxZoom: 12 })
+  }
+
+  window.tripMapBridge = { setRoutes: render }
+
+  if (IS_APP) {
+    try { uni.postMessage({ data: { action: 'tripMapReady' } }) } catch (e) {}
+  } else {
+    try {
+      var raw = localStorage.getItem('trip_map_payload')
+      if (raw) render(JSON.parse(raw))
+    } catch (e) {}
+  }
+})()
+</script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 <template>
-	<view class="at-wrap" v-if="visible">
+	<view class="at-wrap" :class="{ md3: isGoogleTheme }" v-if="visible">
 		<view class="at-box">
 			<i class="fas at-icon" :class="iconClass" v-if="iconClass"></i>
 			<text class="at-text">{{ text }}</text>

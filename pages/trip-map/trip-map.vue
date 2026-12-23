@@ -1,0 +1,119 @@
+<template>
+	<view class="page" :style="themeStyle">
+		<web-view v-if="mapUrl" :src="mapUrl" @message="onWebMessage"></web-view>
+		<view class="map-loading" v-if="loading">
+			<view class="spinner"></view>
+			<text>正在加载行程线路…</text>
+		</view>
+		<view class="map-loading" v-else-if="loadError">
+			<text>{{ loadError }}</text>
+		</view>
+	</view>
+</template>
+
+<script>
+	import { t as $t } from '@/common/i18n.js'
+	import { loadAllTravels } from '@/common/travel.js'
+	import { getMapLine } from '@/service/api.js'
+
+	export default {
+		data() {
+			return { mapUrl: '', loading: true, loadError: '', routes: [], _ready: false }
+		},
+		onLoad() { this.load() },
+		methods: {
+			async load() {
+				this.loading = true
+				this.loadError = ''
+				try {
+					const travels = loadAllTravels()
+					const trains = []
+					travels.forEach((t) => {
+						const no = String(t.train || '').trim().toUpperCase()
+						if (no && trains.indexOf(no) < 0) trains.push(no)
+					})
+					const cache = {}
+					await Promise.all(trains.map(async (no) => {
+						try { cache[no] = await getMapLine(no) } catch (e) { cache[no] = null }
+					}))
+					const routes = []
+					travels.forEach((t) => {
+						const no = String(t.train || '').trim().toUpperCase()
+						const res = cache[no]
+						const data = res && res.success ? res.data : (res && res.data)
+						const paths = []
+						if (data && data.train && typeof data.train === 'object') {
+							Object.keys(data.train).forEach((k) => {
+								const seg = data.train[k]
+								if (seg && Array.isArray(seg.line) && seg.line.length > 1) paths.push(seg.line)
+							})
+						}
+						if (!paths.length) return
+						routes.push({ id: t.id, train: no, date: t.date || '', start: t.start || '', end: t.end || '', paths })
+					})
+					this.routes = routes
+					await this.openMap(routes)
+				} catch (e) {
+					this.loadError = $t('travel.mapLoadFailed')
+				} finally {
+					this.loading = false
+				}
+			},
+			async openMap(routes) {
+				// #ifdef H5
+				try { window.localStorage.setItem('trip_map_payload', JSON.stringify(routes)) } catch (e) {}
+				this.mapUrl = new URL('static/trip-map.html', document.baseURI).href + '?v=1'
+				// #endif
+				// #ifdef APP-PLUS
+				this.mapUrl = '/static/trip-map.html?app=1'
+				this.$nextTick(async () => {
+					const wv = await this.waitWebView()
+					for (let i = 0; i < 50 && !this._ready; i++) await new Promise(r => setTimeout(r, 100))
+					if (wv && wv.evalJS) {
+						try { wv.evalJS('window.tripMapBridge && window.tripMapBridge.setRoutes(' + JSON.stringify(routes) + ')') } catch (e) {}
+					}
+				})
+				// #endif
+			},
+			waitWebView() {
+				return new Promise((resolve) => {
+					let tries = 0
+					const check = () => {
+						tries++
+						try {
+							const pages = getCurrentPages()
+							const page = pages[pages.length - 1]
+							const aw = page.$getAppWebview()
+							const kids = aw && aw.children ? aw.children() : []
+							for (let i = 0; i < kids.length; i++) {
+								if (kids[i] && kids[i].evalJS) { resolve(kids[i]); return }
+							}
+						} catch (e) {}
+						if (tries >= 80) resolve(null)
+						else setTimeout(check, 200)
+					}
+					check()
+				})
+			},
+			onWebMessage(e) {
+				try {
+					const d = e && e.detail ? e.detail.data : null
+					const arr = Array.isArray(d) ? d : (d ? [d] : [])
+					for (const it of arr) if (it && it.action === 'tripMapReady') this._ready = true
+				} catch (err) {}
+			}
+		}
+	}
+</script>
+
+<style lang="scss">
+	.page { width: 100%; height: 100vh; overflow: hidden; position: relative; background: #14161a; }
+	web-view { width: 100%; height: 100%; }
+	.map-loading {
+		position: fixed; left: 0; right: 0; top: 0; bottom: 0;
+		display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+		color: var(--secondary); font-size: 14px; background: var(--bg);
+	}
+	.spinner { width: 24px; height: 24px; border: 2px solid var(--theme); border-top-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+	@keyframes spin { to { transform: rotate(360deg); } }
+</style>

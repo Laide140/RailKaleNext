@@ -1,5 +1,5 @@
 <template>
-	<view class="ap-mask" v-if="visible" @tap="onCancel" @touchmove.stop>
+	<view class="ap-mask" :class="{ md3: isGoogleTheme }" v-if="visible" @tap="onCancel" @touchmove.stop>
 		<view class="ap-panel" @tap.stop="noop">
 			<view class="ap-head">
 				<view class="ap-head-btn" @tap="onCancel"><text :style="cancelTextStyle">{{ cancelText || $t('common.cancel') }}</text></view>

@@ -37,7 +37,7 @@ const store = createStore({
 		setSettings(state, payload) {
 			state.settings = { ...state.settings, ...payload }
 			saveSettings(state.settings)
-			applyTheme(state.settings.themeColor)
+			applyTheme(state.settings.themeColor, state.settings.themeMode)
 		}
 	},
 	getters: {

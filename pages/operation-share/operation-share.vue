@@ -3,6 +3,14 @@
 
 		<view class="head">
 			<text class="head-title">{{ $t('travel.title') }}</text>
+			<view class="head-actions">
+				<view class="head-icon-btn" @tap="goTripReport" :title="$t('travel.reportTitle')">
+					<i class="fas fa-newspaper"></i>
+				</view>
+				<view class="head-icon-btn" @tap="goTripMap" :title="$t('travel.mapTitle')">
+					<i class="fas fa-map"></i>
+				</view>
+			</view>
 		</view>
 
 		<!-- RailLog 账户：未绑定则引导，已绑定则显示来源与同步状态 -->
@@ -762,6 +770,15 @@
 				this.toast($t('msg.travelDeleted'))
 			},
 
+			/** 右上角：乘车报告 */
+			goTripReport() {
+				uni.navigateTo({ url: '/pages/trip-report/trip-report' })
+			},
+			/** 右上角：行程地图 */
+			goTripMap() {
+				uni.navigateTo({ url: '/pages/trip-map/trip-map' })
+			},
+
 			/** 点击卡片：进入行程详情（完整信息 + 笔记 + GPS 轨迹地图） */
 			openTravel(item) {
 				if (!item) return
@@ -921,7 +938,14 @@
 		padding: 20px 16px 96px;
 		box-sizing: border-box;
 	}
-	.head { margin-bottom: 16px; }
+	.head { margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; }
+	.head-actions { display: flex; align-items: center; gap: 8px; }
+	.head-icon-btn {
+		width: 38px; height: 38px; border-radius: 50%;
+		display: flex; align-items: center; justify-content: center;
+		color: var(--theme-text); background: var(--theme-soft);
+	}
+	.head-icon-btn i { font-size: 18px; }
 	.head-title { font-size: 22px; font-weight: 700; color: var(--label); }
 	.head-sub { display: block; margin-top: 4px; font-size: 13px; color: var(--secondary); }
 

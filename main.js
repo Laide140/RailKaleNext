@@ -88,11 +88,15 @@ Vue.mixin({
 		themeColor() {
 			return (this.$store && this.$store.state.settings && this.$store.state.settings.themeColor) || '#007aff'
 		},
+		themeMode() {
+			return (this.$store && this.$store.state.settings && this.$store.state.settings.themeMode) || 'classic'
+		},
+		isGoogleTheme() { return this.themeMode === 'google' },
 		// 主题调色板：页面根节点绑定 :style="themeStyle" 即可让整页主题生效。
 		// 必须走内联响应式绑定 —— App 端没有 document，
 		// 只写 document.documentElement 在 App 上不会生效。
 		themeStyle() {
-			return themeStyle(this.themeColor)
+			return themeStyle(this.themeColor, this.themeMode)
 		},
 		homeLayout() {
 			return (this.$store && this.$store.state.settings && this.$store.state.settings.homeLayout) || 'card'

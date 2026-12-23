@@ -115,6 +115,20 @@ export function setRailTravels(list) {
 	railCache = Array.isArray(list) ? list.slice() : []
 }
 
+/** 取 RailLog 行程缓存（只读） */
+export function getRailTravels() {
+	return railCache.slice()
+}
+
+/** 所有行程（本机 + RailLog 缓存，按日期/车次/起终站去重，按创建时间倒序） */
+export function loadAllTravels() {
+	const locals = loadTravels()
+	const keyOf = (t) => [t.date || '', t.train || '', t.start || '', t.end || '', t.departTime || ''].join('|')
+	const seen = new Set(locals.map(keyOf))
+	const rails = railCache.filter(t => !seen.has(keyOf(t)))
+	return locals.concat(rails).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+}
+
 /** 按 id 取一条（先查本机，再查 RailLog 缓存） */
 export function getTravel(id) {
 	const key = String(id || '')

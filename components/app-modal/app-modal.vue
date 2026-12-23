@@ -1,5 +1,5 @@
 <template>
-	<view class="am-mask" v-if="visible" @tap="onMaskTap" @touchmove.stop.prevent="noop">
+	<view class="am-mask" :class="{ md3: isGoogleTheme }" v-if="visible" @tap="onMaskTap" @touchmove.stop.prevent="noop">
 		<view class="am-box" @tap.stop="noop">
 			<!-- 标题 -->
 			<text class="am-title" v-if="title">{{ title }}</text>

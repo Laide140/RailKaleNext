@@ -4,7 +4,7 @@
 	  规范要求：识别到新版本后顶部弹出，永不自动关闭 —— 没有关闭按钮，
 	  也不随页面滚动隐藏，只有点击后进入更新页。
 	-->
-	<view class="update-bar" v-if="visible" @tap="goUpdate">
+	<view class="update-bar" :class="{ md3: isGoogleTheme }" v-if="visible" @tap="goUpdate">
 		<i class="fas fa-circle-up bar-icon"></i>
 		<view class="bar-text">
 			<text class="bar-title">发现新版本 {{ latestName }}</text>

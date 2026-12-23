@@ -10,6 +10,7 @@ export const SETTINGS_KEY = 'app_settings'
 export const DEFAULT_SETTINGS = {
 	homeLayout: 'card', // 'card' | 'grid' | 'custom'
 	themeColor: '#3B7DD8',
+	themeMode: 'classic', // 'classic' 原版 | 'google' Google Material 3
 	apiSource: 'next', // 'next'（新，推荐） | 'railgo'（RailGo API）
 	// RailLog 访问方式：direct（优先直连）| proxy（优先代理）| auto（自动检测）
 	railLogMode: 'direct',
@@ -45,9 +46,9 @@ export function saveSettings(settings) {
  *
  * @param {string} color - 十六进制颜色
  */
-export function applyTheme(color) {
+export function applyTheme(color, mode) {
 	if (!color) return
-	applyThemeVars(color)
+	applyThemeVars(color, mode)
 }
 
 /**

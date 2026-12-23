@@ -1,5 +1,5 @@
 <template>
-	<view class="as-mask" v-if="visible" @tap="onCancel">
+	<view class="as-mask" :class="{ md3: isGoogleTheme }" v-if="visible" @tap="onCancel">
 		<view class="as-sheet" @tap.stop="noop" @touchmove.stop>
 			<view class="as-head" v-if="title">
 				<text class="as-title">{{ title }}</text>

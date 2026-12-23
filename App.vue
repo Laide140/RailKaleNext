@@ -142,7 +142,7 @@
 			} catch (e) {}
 			// 应用持久化的主题色
 			if (this.$store && this.$store.state.settings) {
-				applyTheme(this.$store.state.settings.themeColor)
+				applyTheme(this.$store.state.settings.themeColor, this.$store.state.settings.themeMode)
 			}
 			// 监听 RailLog 授权回调（scheme 唤起）
 			watchOAuthCallback()
@@ -162,7 +162,7 @@
 			console.log('App Show')
 			// 确保页面 DOM 就绪后主题色仍生效
 			if (this.$store && this.$store.state.settings) {
-				applyTheme(this.$store.state.settings.themeColor)
+				applyTheme(this.$store.state.settings.themeColor, this.$store.state.settings.themeMode)
 			}
 			// 从 RailLog 切回来：若存在进行中的授权则尝试取回结果
 			tryCompleteOAuth()
@@ -177,6 +177,7 @@
 	@import './common/uni.css';
 	@import '@/static/customicons.css';
 	@import '@/static/fontawesome/fontawesome-all.css';
+	@import '@/static/material-icons.css';
 
 	:root {
 		--font: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif;
@@ -273,4 +274,22 @@
 		body { overflow-y: scroll; }
 		uni-page-body { max-width: 420px; margin: 0 auto; }
 	}
+
+	/* ===== Google Material 3：自绘组件样式 ===== */
+	.md3 .am-box { border-radius: var(--md3-radius-dialog, 28px); background: var(--md3-surface-container, #fff); padding: 24px 22px 18px; }
+	.md3 .am-title { font-size: 21px; font-weight: 700; color: var(--md3-on-surface, #1b1b1f); }
+	.md3 .am-content { color: var(--md3-on-surface-variant, #5f6368); }
+	.md3 .am-actions { gap: 10px; margin-top: 20px; }
+	.md3 .am-btn { border-radius: var(--md3-radius-pill, 999px); padding: 10px 20px; }
+	.md3 .am-btn-primary { background: var(--md3-primary, var(--theme)); color: #fff !important; }
+	.md3 .am-input { border-radius: 14px; background: var(--fill, #f2f2f7); padding: 10px 12px; }
+	.md3 .as-sheet { border-radius: var(--md3-radius-card, 24px) var(--md3-radius-card, 24px) 0 0; background: var(--md3-surface-container, #fff); }
+	.md3 .as-head { border-bottom-color: var(--separator); }
+	.md3 .as-title { font-size: 20px; font-weight: 700; }
+	.md3 .as-item { border-radius: 16px; }
+	.md3 .ap-panel, .md3 .tp-panel { border-radius: var(--md3-radius-dialog, 28px) var(--md3-radius-dialog, 28px) 0 0; background: var(--md3-surface-container, #fff); }
+	.md3 .ap-head, .md3 .tp-head { padding-left: 18px; padding-right: 18px; }
+	.md3 .ap-head-btn, .md3 .tp-head-btn { border-radius: var(--md3-radius-pill, 999px); }
+	.md3 .at-box { border-radius: var(--md3-radius-dialog, 28px); background: var(--md3-surface-high, #2b2b2e); padding: 14px 22px; }
+	.md3 .update-bar { border-radius: var(--md3-radius-card, 24px); background: var(--md3-primary-container, var(--theme-soft)); }
 </style>

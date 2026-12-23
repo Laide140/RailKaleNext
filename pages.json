@@ -237,6 +237,18 @@
             "style": {
                 "navigationBarTitleText": "关于"
             }
+        },
+        {
+            "path": "pages/trip-map/trip-map",
+            "style": {
+                "navigationBarTitleText": "行程地图"
+            }
+        },
+        {
+            "path": "pages/trip-report/trip-report",
+            "style": {
+                "navigationBarTitleText": "乘车报告"
+            }
         }
     ],
     "globalStyle": {

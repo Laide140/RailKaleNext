@@ -84,9 +84,19 @@
 			</view>
 		</view>
 
-		<!-- 主题色 -->
+		<!-- 主题 -->
 		<view class="group">
 			<text class="group-title">{{ $t('settings.theme') }}</text>
+			<!-- 主题模式：原版 / Google Material 3 -->
+			<view class="theme-mode-options">
+				<view class="theme-mode-option" :class="{ active: themeMode === 'classic' }" @tap="setThemeMode('classic')">
+					<text>{{ $t('settings.themeClassic') }}</text>
+				</view>
+				<view class="theme-mode-option" :class="{ active: themeMode === 'google' }" @tap="setThemeMode('google')">
+					<text>{{ $t('settings.themeGoogle') }}</text>
+				</view>
+			</view>
+			<text class="group-desc" v-if="themeMode === 'google'">{{ $t('settings.themeGoogleDesc') }}</text>
 			<view class="swatches">
 				<view class="swatch-wrap" v-for="(c, i) in tonePresets" :key="i">
 					<view
@@ -375,6 +385,7 @@
 			},
 			homeLayout() { return this.$store.state.settings.homeLayout },
 			themeColor() { return this.$store.state.settings.themeColor },
+			themeMode() { return this.$store.state.settings.themeMode || 'classic' },
 			apiSource() { return this.$store.state.settings.apiSource || 'next' },
 			/** RailLog 访问方式：direct / proxy */
 			railLogMode() { return this.$store.state.settings.railLogMode || 'direct' },
@@ -623,6 +634,11 @@
 			 * 先实际加载并应用，成功后才写入设置 —— 避免字体文件缺失时
 			 * 留下一个无效设置，导致下次进页面字体也坏掉。
 			 */
+			setThemeMode(mode) {
+				if (this.themeMode === mode) return
+				this.$store.commit('setSettings', { themeMode: mode })
+				this.toast(mode === 'google' ? $t('msg.themeGoogleOn') : $t('msg.themeClassicOn'))
+			},
 			setTheme(color) {
 				this.$store.commit('setSettings', { themeColor: color })
 				this.pickerColor = color
@@ -845,6 +861,14 @@
 	.layout-label { font-size: 13px; color: var(--label); font-weight: 500; }
 
 	/* ===== Swatches ===== */
+	/* 主题模式切换 */
+	.theme-mode-options { display: flex; gap: 10px; margin: 10px 0 12px; }
+	.theme-mode-option {
+		flex: 1; text-align: center; padding: 10px 0;
+		border-radius: 12px; background: var(--card2); color: var(--secondary);
+		font-size: 14px; font-weight: 600; border: 2px solid transparent;
+	}
+	.theme-mode-option.active { color: var(--theme-text); border-color: var(--theme); background: var(--theme-soft); }
 	.swatches { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
 	.swatch-wrap { width: calc(20% - 10px); display: flex; justify-content: center; }
 	.swatch {

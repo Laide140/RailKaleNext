@@ -106,6 +106,8 @@ export function readableOnWhite(hex, maxLight = 62) {
 	return hslToHex(hsl.h, hsl.s, maxLight)
 }
 
+import { materialIconVars, MATERIAL_ICON_VARS } from './material-icons.js'
+
 /**
  * 主题调色板
  *
@@ -115,10 +117,10 @@ export function readableOnWhite(hex, maxLight = 62) {
  *
  * @param {string} hex 主题色
  */
-export function themePalette(hex) {
+export function themePalette(hex, mode) {
 	const base = normalizeHex(hex)
 	const text = readableOnWhite(base)
-	return {
+	const classic = {
 		'--blue': base,          // 兼容历史变量
 		'--theme': base,
 		'--theme-text': text,    // 白底上可读的主题色（图标/文字）
@@ -129,17 +131,57 @@ export function themePalette(hex) {
 		'--theme-fill': rgba(text, 0.08),
 		'--theme-fill-strong': rgba(text, 0.14)
 	}
+	if (mode !== 'google') return classic
+	// Google Material 3：用「种子色」生成近似 tonal palette
+	// （surface / container / primary-container / on-primary-container 等）
+	return Object.assign({}, classic, {
+		'--bg': tint(base, 0.965),
+		'--card': '#ffffff',
+		'--card2': tint(base, 0.925),
+		'--label': '#1b1b1f',
+		'--secondary': '#5f6368',
+		'--separator': 'rgba(60,64,67,0.12)',
+		'--fill': tint(base, 0.94),
+		'--radius': '22px',
+		'--theme': base,
+		'--theme-text': shade(base, 0.08),
+		'--theme-strong': shade(base, 0.3),
+		'--theme-soft': tint(base, 0.78),
+		'--theme-softer': tint(base, 0.93),
+		'--theme-border': rgba(shade(base, 0.08), 0.3),
+		'--theme-fill': rgba(base, 0.1),
+		'--theme-fill-strong': rgba(base, 0.16),
+		'--md3-primary': base,
+		'--md3-on-primary': '#ffffff',
+		'--md3-primary-container': tint(base, 0.78),
+		'--md3-on-primary-container': shade(base, 0.62),
+		'--md3-surface': tint(base, 0.965),
+		'--md3-surface-container': tint(base, 0.925),
+		'--md3-surface-high': tint(base, 0.89),
+		'--md3-outline': rgba(shade(base, 0.2), 0.35),
+		'--md3-on-surface': '#1b1b1f',
+		'--md3-on-surface-variant': '#5f6368',
+		'--md3-radius-card': '24px',
+		'--md3-radius-dialog': '28px',
+		'--md3-radius-pill': '999px'
+	})
 }
 
 /**
  * 把调色板写入全局 CSS 变量（仅 H5 有效；App 端请用 themeStyle）
  */
-export function applyThemeVars(hex) {
-	const palette = themePalette(hex)
+export function applyThemeVars(hex, mode) {
+	const palette = themePalette(hex, mode)
 	try {
 		if (typeof document !== 'undefined' && document.documentElement) {
 			const root = document.documentElement
-			Object.keys(palette).forEach(k => root.style.setProperty(k, palette[k]))
+			const all = mode === 'google' ? Object.assign({}, palette, materialIconVars()) : palette
+			Object.keys(all).forEach(k => root.style.setProperty(k, all[k]))
+			if (mode !== 'google') {
+				// 切回经典主题时清掉 Material 图标变量，否则 FA 内容仍是 Material 名
+				Object.keys(MATERIAL_ICON_VARS).forEach(k => root.style.removeProperty(k))
+				;['--icon-font', '--icon-weight', '--icon-variation'].forEach(k => root.style.removeProperty(k))
+			}
 		}
 	} catch (e) {}
 	return palette
@@ -151,8 +193,9 @@ export function applyThemeVars(hex) {
  * App 端（nvue/App-vue）没有 document，写 documentElement 不生效，
  * 必须由页面根节点 :style="themeStyle" 响应式绑定。
  */
-export function themeStyle(hex) {
-	return themePalette(hex)
+export function themeStyle(hex, mode) {
+	const p = themePalette(hex, mode)
+	return mode === 'google' ? Object.assign({}, p, materialIconVars()) : p
 }
 
 export default {
