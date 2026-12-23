@@ -13,10 +13,10 @@
 					<picker-view-column>
 						<view class="ap-cell" v-for="y in years" :key="y"><text class="ap-cell-text">{{ y }}年</text></view>
 					</picker-view-column>
-					<picker-view-column>
+					<picker-view-column v-if="fields !== 'year'">
 						<view class="ap-cell" v-for="m in months" :key="m"><text class="ap-cell-text">{{ m }}月</text></view>
 					</picker-view-column>
-					<picker-view-column>
+					<picker-view-column v-if="fields === 'day'">
 						<view class="ap-cell" v-for="d in days" :key="d"><text class="ap-cell-text">{{ d }}日</text></view>
 					</picker-view-column>
 				</picker-view>
@@ -47,6 +47,7 @@
 			return {
 				visible: false,
 				title: $t('travel.pickDate'),
+				fields: 'day',
 				cancelText: '',
 				confirmText: '',
 				years: [],
@@ -76,6 +77,7 @@
 			open(opt) {
 				const o = opt || {}
 				this.title = o.title || $t('travel.pickDate')
+				this.fields = o.fields || 'day'
 				this.cancelText = o.cancelText || $t('common.cancel')
 				this.confirmText = o.confirmText || $t('common.confirm')
 				this.start = parse(o.start)
@@ -111,6 +113,8 @@
 				this.indexes = [yi, mi, di]
 			},
 			currentValue() {
+				if (this.fields === 'year') return String(this.year)
+				if (this.fields === 'month') return `${this.year}-${pad(this.month)}`
 				return `${this.year}-${pad(this.month)}-${pad(this.indexes[2] + 1)}`
 			},
 			close(val) {

@@ -8,19 +8,15 @@
 				<view class="mode-tab" :class="{ active: mode === 'day' }" @tap="setMode('day')">{{ $t('travel.reportDay') }}</view>
 			</view>
 			<view class="range-row">
-				<picker mode="date" :fields="mode" :value="startVal" @change="onStartChange">
-					<view class="range-box">
-						<text class="range-label">{{ $t('travel.reportStart') }}</text>
-						<text class="range-val">{{ startVal }}</text>
-					</view>
-				</picker>
+				<view class="range-box" @tap="pickStart">
+					<text class="range-label">{{ $t('travel.reportStart') }}</text>
+					<text class="range-val">{{ startVal }}</text>
+				</view>
 				<text class="range-sep">—</text>
-				<picker mode="date" :fields="mode" :value="endVal" @change="onEndChange">
-					<view class="range-box">
-						<text class="range-label">{{ $t('travel.reportEnd') }}</text>
-						<text class="range-val">{{ endVal }}</text>
-					</view>
-				</picker>
+				<view class="range-box" @tap="pickEnd">
+					<text class="range-label">{{ $t('travel.reportEnd') }}</text>
+					<text class="range-val">{{ endVal }}</text>
+				</view>
 			</view>
 		</view>
 
@@ -66,6 +62,8 @@
 				<text>{{ $t('travel.reportNoData') }}</text>
 			</view>
 		</template>
+		<app-date-picker ref="startPick" />
+		<app-date-picker ref="endPick" />
 	</view>
 </template>
 
@@ -159,16 +157,24 @@
 				this.mode = mode
 				// 保留当前日期范围，只换选择器粒度
 			},
-			onStartChange(e) {
-				const v = String(e && e.detail && e.detail.value || '')
+			async pickStart() {
+				const v = await this.$refs.startPick.open({
+					value: this.startDate,
+					title: $t('travel.reportStart'),
+					fields: this.mode
+				})
 				if (!v) return
 				if (this.mode === 'year') this.startDate = v + '-01-01'
 				else if (this.mode === 'month') this.startDate = v + '-01'
 				else this.startDate = v
 				if (this.startDate > this.endDate) this.endDate = this.startDate
 			},
-			onEndChange(e) {
-				const v = String(e && e.detail && e.detail.value || '')
+			async pickEnd() {
+				const v = await this.$refs.endPick.open({
+					value: this.endDate,
+					title: $t('travel.reportEnd'),
+					fields: this.mode
+				})
 				if (!v) return
 				if (this.mode === 'year') this.endDate = v + '-12-31'
 				else if (this.mode === 'month') this.endDate = v + '-' + pad(lastDayOfMonth(v))
@@ -187,7 +193,7 @@
 	.mode-tab { flex: 1; text-align: center; padding: 8px 0; font-size: 14px; border-radius: 10px; color: var(--secondary); background: var(--card2); }
 	.mode-tab.active { color: #fff; background: var(--theme); font-weight: 600; }
 	.range-row { display: flex; align-items: center; gap: 8px; }
-	.range-row picker { flex: 1; }
+	.range-row .range-box { flex: 1; }
 	.range-box { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px; background: var(--card2); }
 	.range-label { font-size: 11px; color: var(--secondary); }
 	.range-val { font-size: 15px; color: var(--label); font-weight: 600; }
