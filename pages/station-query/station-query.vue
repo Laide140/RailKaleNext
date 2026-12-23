@@ -477,11 +477,11 @@
 	// 车次类型（按字母顺序固定展示，0 趟也显示）
 	const TRAIN_TYPE_ORDER = [
 		{ code: 'G', label: $t('trainType.g') },
+		{ code: 'T', label: $t('trainType.t') },
 		{ code: 'K', label: $t('trainType.k') },
 		{ code: 'C', label: $t('trainType.c') },
 		{ code: 'S', label: $t('trainType.s') },
 		{ code: 'V', label: $t('trainType.v') },
-		{ code: 'T', label: $t('trainType.t') },
 		{ code: 'Z', label: $t('trainType.z') },
 		{ code: 'Y', label: $t('trainType.y') },
 		{ code: 'L', label: $t('trainType.l') },
