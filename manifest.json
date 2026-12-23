@@ -2,8 +2,8 @@
     "name" : "RailKale",
     "appid" : "__UNI__EEC2081",
     "description" : "RailKale - 全面的铁路信息查询App，支持车次查询、时刻表、实时位置、车站大屏、检票口查询、纪念车票生成等功能",
-    "versionName" : "1.2.5",
-    "versionCode" : 1250,
+    "versionName" : "1.3.0",
+    "versionCode" : 1300,
     "transformPx" : false,
     "app-plus" : {
         "canvases" : [

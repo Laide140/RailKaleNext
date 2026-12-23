@@ -991,8 +991,8 @@
 		position: absolute;
 		right: 16px;
 		top: 16px;
-		width: 56px;
-		height: 56px;
+		width: 112px;
+		height: 112px;
 	}
 	/* 路局 + 客运段：右下角 */
 	.hero-dept {
