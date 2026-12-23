@@ -132,35 +132,35 @@ export function themePalette(hex, mode) {
 		'--theme-fill-strong': rgba(text, 0.14)
 	}
 	if (mode !== 'google') return classic
-	// Google Material 3：用「种子色」生成近似 tonal palette
-	// （surface / container / primary-container / on-primary-container 等）
+	// Google Material 3 baseline 色板（与主题色选择无关，固定使用 MD3 标准色）
 	return Object.assign({}, classic, {
-		'--bg': tint(base, 0.965),
-		'--card': '#ffffff',
-		'--card2': tint(base, 0.925),
-		'--label': '#1b1b1f',
-		'--secondary': '#5f6368',
-		'--separator': 'rgba(60,64,67,0.12)',
-		'--fill': tint(base, 0.94),
+		'--blue': '#6750A4',
+		'--bg': '#FEF7FF',
+		'--card': '#FFFFFF',
+		'--card2': '#F3EDF7',
+		'--label': '#1D1B20',
+		'--secondary': '#49454F',
+		'--separator': 'rgba(121,116,126,0.22)',
+		'--fill': '#F7F2FA',
 		'--radius': '22px',
-		'--theme': base,
-		'--theme-text': shade(base, 0.08),
-		'--theme-strong': shade(base, 0.3),
-		'--theme-soft': tint(base, 0.78),
-		'--theme-softer': tint(base, 0.93),
-		'--theme-border': rgba(shade(base, 0.08), 0.3),
-		'--theme-fill': rgba(base, 0.1),
-		'--theme-fill-strong': rgba(base, 0.16),
-		'--md3-primary': base,
-		'--md3-on-primary': '#ffffff',
-		'--md3-primary-container': tint(base, 0.78),
-		'--md3-on-primary-container': shade(base, 0.62),
-		'--md3-surface': tint(base, 0.965),
-		'--md3-surface-container': tint(base, 0.925),
-		'--md3-surface-high': tint(base, 0.89),
-		'--md3-outline': rgba(shade(base, 0.2), 0.35),
-		'--md3-on-surface': '#1b1b1f',
-		'--md3-on-surface-variant': '#5f6368',
+		'--theme': '#6750A4',
+		'--theme-text': '#6750A4',
+		'--theme-strong': '#4F378B',
+		'--theme-soft': '#EADDFF',
+		'--theme-softer': '#F7F2FA',
+		'--theme-border': 'rgba(103,80,164,0.3)',
+		'--theme-fill': 'rgba(103,80,164,0.10)',
+		'--theme-fill-strong': 'rgba(103,80,164,0.16)',
+		'--md3-primary': '#6750A4',
+		'--md3-on-primary': '#FFFFFF',
+		'--md3-primary-container': '#EADDFF',
+		'--md3-on-primary-container': '#21005D',
+		'--md3-surface': '#FEF7FF',
+		'--md3-surface-container': '#F3EDF7',
+		'--md3-surface-high': '#ECE6F0',
+		'--md3-outline': 'rgba(121,116,126,0.6)',
+		'--md3-on-surface': '#1D1B20',
+		'--md3-on-surface-variant': '#49454F',
 		'--md3-radius-card': '24px',
 		'--md3-radius-dialog': '28px',
 		'--md3-radius-pill': '999px'
@@ -170,6 +170,8 @@ export function themePalette(hex, mode) {
 /**
  * 把调色板写入全局 CSS 变量（仅 H5 有效；App 端请用 themeStyle）
  */
+const GOOGLE_EXTRA_KEYS = ['--blue','--bg','--card','--card2','--label','--secondary','--separator','--fill','--radius','--md3-primary','--md3-on-primary','--md3-primary-container','--md3-on-primary-container','--md3-surface','--md3-surface-container','--md3-surface-high','--md3-outline','--md3-on-surface','--md3-on-surface-variant','--md3-radius-card','--md3-radius-dialog','--md3-radius-pill']
+
 export function applyThemeVars(hex, mode) {
 	const palette = themePalette(hex, mode)
 	try {
@@ -178,7 +180,8 @@ export function applyThemeVars(hex, mode) {
 			const all = mode === 'google' ? Object.assign({}, palette, materialIconVars()) : palette
 			Object.keys(all).forEach(k => root.style.setProperty(k, all[k]))
 			if (mode !== 'google') {
-				// 切回经典主题时清掉 Material 图标变量，否则 FA 内容仍是 Material 名
+				// 切回经典主题时清掉 Google 专有变量与 Material 图标变量
+				GOOGLE_EXTRA_KEYS.forEach(k => root.style.removeProperty(k))
 				Object.keys(MATERIAL_ICON_VARS).forEach(k => root.style.removeProperty(k))
 				;['--icon-font', '--icon-weight', '--icon-variation'].forEach(k => root.style.removeProperty(k))
 			}
