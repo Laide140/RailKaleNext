@@ -63,6 +63,8 @@
 				// #ifdef H5
 				try { window.localStorage.setItem('trip_map_payload', JSON.stringify(routes)) } catch (e) {}
 				this.mapUrl = new URL('static/trip-map.html', document.baseURI).href + '?v=1'
+				// 中转给 iframe（避免大行程数据超出 localStorage 配额导致显示「暂无线路」）
+				this.$nextTick(() => this.pushRoutesH5(routes))
 				// #endif
 				// #ifdef APP-PLUS
 				this.mapUrl = '/static/trip-map.html?app=1'
@@ -74,6 +76,22 @@
 					}
 				})
 				// #endif
+			},
+			/** H5：iframe 内 tripMapBridge 就绪后直接注入 routes（不依赖 localStorage） */
+			pushRoutesH5(routes) {
+				let tries = 0
+				const tick = () => {
+					tries++
+					try {
+						const f = document.querySelector('iframe')
+						if (f && f.contentWindow && f.contentWindow.tripMapBridge) {
+							f.contentWindow.tripMapBridge.setRoutes(routes)
+							return
+						}
+					} catch (e) {}
+					if (tries < 100) setTimeout(tick, 150)
+				}
+				tick()
 			},
 			waitWebView() {
 				return new Promise((resolve) => {

@@ -9,6 +9,7 @@
 html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#14161a;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif}
 #map{width:100%;height:100%}
 .leaflet-container{background:#14161a}
+.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.9) saturate(0.55)}
 .leaflet-control-attribution{background:rgba(20,22,26,.72)!important;color:#9aa0a6!important;font-size:10px}
 .leaflet-control-attribution a{color:#c9a85c!important}
 .leaflet-bar a{background:#20242b!important;color:#e8e8e8!important;border-bottom-color:#343a42!important}
@@ -27,11 +28,10 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#14161a;fon
   var map = L.map('map', { zoomControl: false, attributionControl: true }).setView([35.0, 105.0], 4)
   L.control.zoom({ position: 'bottomright' }).addTo(map)
 
-  // OSM 数据的 Dark 瓦片（Carto）
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    subdomains: 'abcd',
+  // OSM 标准瓦片 + CSS 深色滤镜（Carto 现已要求 API key，不再使用）
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
-    attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+    attribution: '&copy; OpenStreetMap contributors'
   }).addTo(map)
 
   var layerGroup = L.layerGroup().addTo(map)
