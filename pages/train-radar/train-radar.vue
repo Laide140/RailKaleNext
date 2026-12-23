@@ -19,6 +19,9 @@
 	import { getApiBase } from '@/service/api.js'
 
 	/** 路网 GeoJSON 省份列表（与 radar.html 内一致） */
+	/** 单个省 GeoJSON 下载超时（毫秒）：60s 对 5–9MB 文件太小，会只剩小省份成功 */
+	const GEO_TIMEOUT = 240000
+
 	const FILE_LIST = [
 		'110000','120000','130000','140000','150000','210000','220000','230000',
 		'310000','320000','330000','340000','350000','360000','370000',
@@ -151,40 +154,52 @@
 			/** 下载路网 + 定位，注入 webview */
 			async startFeed() {
 				this._alive = true
-				console.warn('[雷达] ' + 'startFeed 开始')
 				const wv = await this.waitWebView()
-				if (!wv) { console.warn('[雷达] ' + 'webview 未就绪，终止'); return }
-				// 等页面脚本执行完（radarBridge 定义好）再注入，
-				// 否则 evalJS 打在空窗口上会报 ReferenceError 而静默失败
+				if (!wv) { return }
 				const ready = await this.waitPageReady()
-				if (!ready) { console.warn('[雷达] ' + '页面未发来 ready，仍尝试注入') }
-				console.warn('[雷达] ' + '拿到 webview，开始下载路网')
+				if (!ready) { console.warn('[雷达] 页面未发来 ready，仍尝试注入') }
 
 				const geoBase = getApiBase('getTrainTimeTable/railway/index.php') + '/getTrainTimeTable/railway/'
-				const lines = []
 
-				// ① 路网：6 路并发下载
+				// ① 路网：先读本地缓存（已下过的省不再重复下载），缺的再下载。
+				//    每个省单独落盘：一次中断后下次只补缺失的省（断点续传）。
 				let cursor = 0
 				let done = 0
+				let failed = 0
 				const worker = async () => {
 					while (cursor < FILE_LIST.length && this._alive) {
 						const f = FILE_LIST[cursor++]
-						try {
-							const gj = await this.requestJSON(geoBase + f + '.geojson')
-							if (gj && gj.features && this._alive) {
-								this.inject(wv, 'radarBridge.addRailFeatures('
-									+ JSON.stringify(gj.features) + ',' + (done + 1) + ',' + FILE_LIST.length + ')')
+						let gj = await this.readGeoCache(f)
+						if (!gj) {
+							for (let attempt = 1; attempt <= 2 && this._alive; attempt++) {
+								try {
+									const text = await this.requestText(geoBase + f + '.geojson', GEO_TIMEOUT)
+									const parsed = JSON.parse(text)
+									if (!parsed || !parsed.features) throw new Error('无 features')
+									gj = parsed
+									await this.writeGeoCache(f, text)
+									break
+								} catch (e) {
+									console.warn('[雷达] 路网下载失败 ' + f + ' 第' + attempt + '次: ' + (e && e.message))
+								}
 							}
-						} catch (e) { console.warn('[雷达] ' + '路网下载失败 ' + f + ': ' + (e && e.message)) }
+						}
 						done++
+						if (gj && gj.features && this._alive) {
+							this.inject(wv, 'radarBridge.addRailFeatures('
+								+ JSON.stringify(gj.features) + ',' + done + ',' + FILE_LIST.length + ')')
+						} else {
+							failed++
+							if (this._alive) this.inject(wv, 'radarBridge.addRailFeatures([],' + done + ',' + FILE_LIST.length + ')')
+						}
 					}
 				}
 				await Promise.all(Array.from({ length: 6 }, () => worker()))
 				if (!this._alive) return
-				console.warn('[雷达] ' + '路网下载完毕，共 ' + done + ' 个省')
-				console.warn('[雷达] ' + '注入 finishRails → ' + this.inject(wv, 'radarBridge.finishRails()'))
+				console.warn('[雷达] 路网处理完毕，成功 ' + (done - failed) + '/' + FILE_LIST.length + '，失败 ' + failed)
+				this.inject(wv, 'radarBridge.finishRails()')
 
-				// ② 列车定位
+				// ② 列车定位（路网失败不影响定位）
 				try {
 					const res = await this.requestJSON(getApiBase('') + '/allLocate', 90000)
 					if (res && res.trains && this._alive) {
@@ -192,11 +207,58 @@
 							+ JSON.stringify(res.trains) + ',' + (res.total || 0)
 							+ ',' + JSON.stringify(res.time || '') + ')')
 					}
-				} catch (e) { console.warn('[雷达] ' + '定位失败: ' + (e && e.message)) }
+				} catch (e) { console.warn('[雷达] 定位失败: ' + (e && e.message)) }
 			},
 
-			/** uni.request 封装：无跨域限制 */
-			requestJSON(url, timeout) {
+			/** 路网 GeoJSON 本地缓存（App 端 _doc/radar_geo/{code}.geojson） */
+			readGeoCache(code) {
+				return new Promise((resolve) => {
+					// #ifdef APP-PLUS
+					try {
+						plus.io.resolveLocalFileSystemURL('_doc/radar_geo/' + code + '.geojson', (entry) => {
+							entry.file((file) => {
+								const reader = new plus.io.FileReader()
+								reader.onloadend = (e) => {
+									try {
+										const gj = JSON.parse(String((e.target && e.target.result) || ''))
+										resolve(gj && gj.features ? gj : null)
+									} catch (err) { resolve(null) }
+								}
+								reader.onerror = () => resolve(null)
+								reader.readAsText(file, 'utf-8')
+							}, () => resolve(null))
+						}, () => resolve(null))
+						return
+					} catch (e) {}
+					// #endif
+					resolve(null)
+				})
+			},
+
+			writeGeoCache(code, text) {
+				return new Promise((resolve) => {
+					// #ifdef APP-PLUS
+					try {
+						plus.io.resolveLocalFileSystemURL('_doc/', (root) => {
+							root.getDirectory('radar_geo', { create: true }, (dir) => {
+								dir.getFile(code + '.geojson', { create: true }, (fe) => {
+									fe.createWriter((writer) => {
+										writer.onwriteend = () => resolve()
+										writer.onerror = () => resolve()
+										try { writer.write(text) } catch (e) { resolve() }
+									}, () => resolve())
+								}, () => resolve())
+							}, () => resolve())
+						}, () => resolve())
+						return
+					} catch (e) {}
+					// #endif
+					resolve()
+				})
+			},
+
+			/** 取文本（容忍字符串/对象） */
+			requestText(url, timeout) {
 				return new Promise((resolve, reject) => {
 					uni.request({
 						url,
@@ -205,12 +267,16 @@
 						timeout: timeout || 60000,
 						success: (r) => {
 							if (r.statusCode < 200 || r.statusCode >= 300) { reject(new Error('HTTP ' + r.statusCode)); return }
-							try { resolve(typeof r.data === 'string' ? JSON.parse(r.data) : r.data) }
-							catch (e) { reject(e) }
+							resolve(typeof r.data === 'string' ? r.data : JSON.stringify(r.data))
 						},
 						fail: reject
 					})
 				})
+			},
+
+			/** uni.request 封装：无跨域限制 */
+			requestJSON(url, timeout) {
+				return this.requestText(url, timeout).then((t) => JSON.parse(t))
 			}
 		}
 	})

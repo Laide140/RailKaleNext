@@ -104,6 +104,24 @@ function setMainLauncherEnabled(context: Context, enabled: boolean): boolean {
 	return enabled ? after == STATE_ENABLED : after == STATE_DISABLED
 }
 
+/**
+ * 保证主 Activity 处于启用状态
+ *
+ * 历史版本的「非默认图标 → 禁用主入口」在部分 ROM 上会让 alias 也打不开，
+ * 点击桌面图标提示「应用已卸载」。主 Activity 是所有 alias 的宿主，不能禁用。
+ * 启动时/切换时顺手修复旧版本留下的禁用状态。
+ */
+function ensureMainEnabled(context: Context): void {
+	try {
+		const pm = context.getPackageManager()
+		const cn = new ComponentName(context, MAIN_ACTIVITY)
+		const st = pm.getComponentEnabledSetting(cn).toInt()
+		if (st == STATE_DISABLED || st == STATE_DISABLED_USER) {
+			pm.setComponentEnabledSetting(cn, STATE_ENABLED, DONT_KILL_APP)
+		}
+	} catch (e) {}
+}
+
 /** 可切换的图标列表 */
 export function getSwitchList(): Promise<string[]> {
 	return new Promise((resolve, reject) => {
@@ -120,6 +138,7 @@ export function getCurrentIcon(): Promise<string> {
 				resolve(ICON_DEFAULT)
 				return
 			}
+			ensureMainEnabled(context)
 			const pm = context.getPackageManager()
 			for (let i = 0; i < ALIAS_ICONS.length; i++) {
 				const name = ALIAS_ICONS[i]
@@ -160,6 +179,10 @@ export function switchIcon(iconName: string): Promise<boolean> {
 				return
 			}
 
+			// 主 Activity 是 alias 的宿主，始终保持启用；
+			// 同时修复旧版本曾把主入口禁用掉的设备（否则点击图标提示「应用已卸载」）。
+			ensureMainEnabled(context)
+
 			console.log('[图标] switchIcon 开始:', iconName)
 
 			// 目标不是默认图标时，先启用它；失败则不动其它 alias，直接报错
@@ -182,12 +205,9 @@ export function switchIcon(iconName: string): Promise<boolean> {
 				setAliasEnabled(context, name, false)
 			}
 
-			// 关键：主 Activity 与 alias 都带 LAUNCHER，只允许一个入口存在，
-			// 否则点击桌面图标会弹系统选择器（表现为「切换无效」）。
-			//   非默认图标 → 关闭主入口，只留 alias
-			//   默认图标   → 恢复主入口，alias 已全部禁用
-			const mainOk = setMainLauncherEnabled(context, iconName == ICON_DEFAULT)
-			console.log('[图标] 主入口启用=' + (iconName == ICON_DEFAULT) + ' => ' + mainOk)
+			// 不再禁用主 Activity：部分 ROM 禁用 targetActivity 后 alias 也拉不起，
+			// 会提示「应用已卸载」。只切换 alias 的启用状态。
+			console.log('[图标] 已切换 alias: ' + iconName)
 
 			resolve(true)
 		} catch (e) {

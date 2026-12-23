@@ -104,7 +104,10 @@ function syncUI() {
     overlay.classList.remove('hide')
     var txt = document.getElementById('loadingText')
     var fill = document.getElementById('progressFill')
-    if (S.railLoading) {
+    if (S.mapError) {
+      if (txt) txt.textContent = S.mapError + '（点击重试）'
+      if (fill) fill.style.width = '0%'
+    } else if (S.railLoading) {
       if (txt) txt.textContent = '正在下载路网（' + S.railDoneCount + '/' + S.railTotalCount + '）'
       if (fill) fill.style.width = Math.round((S.railDoneCount / (S.railTotalCount || 1)) * 100) + '%'
     } else {
@@ -207,6 +210,7 @@ function wgs2gcj(lng, lat) {
 var S = {
   map: null,
   mapReady: false,
+  mapError: '',
   initialLoading: true,
   railLoading: false,
   railDoneCount: 0,
@@ -269,6 +273,16 @@ var COMPUTED = {
 // ========== 方法（挂到 S）==========
 
 			// ===== 地图初始化 =====
+	/** 地图加载失败：保留遮罩显示错误，不留灰屏 */
+	S.showMapError = function (msg) {
+		S.mapError = msg || '地图加载失败，请检查网络后重试'
+		S.railLoading = false
+		S.initialLoading = true
+		var overlay = document.getElementById('loadingOverlay')
+		if (overlay) overlay.onclick = function () { location.reload() }
+		syncUI()
+	}
+
 	S.initMap = function() {
 				const loadAmap = () => new Promise((resolve, reject) => {
 					if (typeof window !== 'undefined' && window.AMap) { resolve(); return }
@@ -292,6 +306,7 @@ var COMPUTED = {
 					syncUI()
 							return
 						}
+						try {
 						S.map = new window.AMap.Map('radarContainer', {
 							zoom: 5,
 							center: [116.39, 39.91],
@@ -327,9 +342,12 @@ var COMPUTED = {
 						S.mapReady = true
 						// H5 端自行下载数据；App 端等原生层通过 radarBridge 注入
 						if (!IS_APP) S.startRadarFlow()
+						} catch (err) {
+							S.showMapError('地图加载失败，请检查网络后重试')
+						}
 					}, 0)
 				}).catch(() => {
-					S.initialLoading = false
+					S.showMapError('地图加载失败，请检查网络后重试')
 				})
 	}
 

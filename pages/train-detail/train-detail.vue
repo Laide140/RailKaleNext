@@ -788,6 +788,8 @@
 			},
 			reset() {
 				this.timetable = null
+				this.trainDept = null
+				this.bureauLogo = ''
 				this.platformMap = {}
 				this.platformLoading = false
 				this.lineData = null
