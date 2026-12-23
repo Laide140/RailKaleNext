@@ -132,35 +132,51 @@ export function themePalette(hex, mode) {
 		'--theme-fill-strong': rgba(text, 0.14)
 	}
 	if (mode !== 'google') return classic
-	// Google Material 3 baseline 色板（与主题色选择无关，固定使用 MD3 标准色）
+	// Google Material 3：以当前主题色为种子色，按 MD3 色调关系生成完整色板。
+	// 默认种子色为 MD3 baseline 的 #6750A4（切换 Google 主题时设置）。
+	const hsl = hexToHsl(base)
+	const h = hsl.h, sat = hsl.s, lig = hsl.l
+	const primary = base
+	const onPrimary = lig > 68 ? '#1D1B20' : '#FFFFFF'
+	const primaryContainer = hslToHex(h, Math.max(35, Math.min(100, sat + 8)), 88)
+	const onPrimaryContainer = hslToHex(h, Math.min(100, sat), 22)
+	const secondary = hslToHex(h, Math.min(40, Math.max(12, sat * 0.5)), 40)
+	const surface = hslToHex(h, 28, 98)
+	const surfaceContainer = hslToHex(h, 24, 94)
+	const surfaceHigh = hslToHex(h, 22, 90)
+	const onSurface = hslToHex(h, 12, 12)
+	const onSurfaceVariant = hslToHex(h, 10, 30)
+	const outline = hslToHex(h, 9, 50)
+	const fill = hslToHex(h, 20, 96)
 	return Object.assign({}, classic, {
-		'--blue': '#6750A4',
-		'--bg': '#FEF7FF',
+		'--blue': primary,
+		'--bg': surface,
 		'--card': '#FFFFFF',
-		'--card2': '#F3EDF7',
-		'--label': '#1D1B20',
-		'--secondary': '#49454F',
-		'--separator': 'rgba(121,116,126,0.22)',
-		'--fill': '#F7F2FA',
+		'--card2': surfaceContainer,
+		'--label': onSurface,
+		'--secondary': onSurfaceVariant,
+		'--separator': rgba(outline, 0.22),
+		'--fill': fill,
 		'--radius': '22px',
-		'--theme': '#6750A4',
-		'--theme-text': '#6750A4',
-		'--theme-strong': '#4F378B',
-		'--theme-soft': '#EADDFF',
-		'--theme-softer': '#F7F2FA',
-		'--theme-border': 'rgba(103,80,164,0.3)',
-		'--theme-fill': 'rgba(103,80,164,0.10)',
-		'--theme-fill-strong': 'rgba(103,80,164,0.16)',
-		'--md3-primary': '#6750A4',
-		'--md3-on-primary': '#FFFFFF',
-		'--md3-primary-container': '#EADDFF',
-		'--md3-on-primary-container': '#21005D',
-		'--md3-surface': '#FEF7FF',
-		'--md3-surface-container': '#F3EDF7',
-		'--md3-surface-high': '#ECE6F0',
-		'--md3-outline': 'rgba(121,116,126,0.6)',
-		'--md3-on-surface': '#1D1B20',
-		'--md3-on-surface-variant': '#49454F',
+		'--theme': primary,
+		'--theme-text': readableOnWhite(primary, 62),
+		'--theme-strong': hslToHex(h, sat, Math.max(25, lig - 16)),
+		'--theme-soft': primaryContainer,
+		'--theme-softer': surface,
+		'--theme-border': rgba(primary, 0.3),
+		'--theme-fill': rgba(primary, 0.10),
+		'--theme-fill-strong': rgba(primary, 0.16),
+		'--md3-primary': primary,
+		'--md3-on-primary': onPrimary,
+		'--md3-primary-container': primaryContainer,
+		'--md3-on-primary-container': onPrimaryContainer,
+		'--md3-secondary': secondary,
+		'--md3-surface': surface,
+		'--md3-surface-container': surfaceContainer,
+		'--md3-surface-high': surfaceHigh,
+		'--md3-outline': rgba(outline, 0.6),
+		'--md3-on-surface': onSurface,
+		'--md3-on-surface-variant': onSurfaceVariant,
 		'--md3-radius-card': '24px',
 		'--md3-radius-dialog': '28px',
 		'--md3-radius-pill': '999px'

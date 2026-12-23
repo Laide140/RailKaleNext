@@ -636,7 +636,18 @@
 			 */
 			setThemeMode(mode) {
 				if (this.themeMode === mode) return
-				this.$store.commit('setSettings', { themeMode: mode })
+				if (mode === 'google') {
+					// 进入 Google 主题：保存原版主题色并换成 MD3 默认种子色
+					this.$store.commit('setSettings', {
+						themeMode: 'google',
+						classicThemeColor: this.themeColor,
+						themeColor: '#6750A4'
+					})
+				} else {
+					// 回原版：恢复之前的原版主题色
+					const c = this.$store.state.settings.classicThemeColor || '#3B7DD8'
+					this.$store.commit('setSettings', { themeMode: 'classic', themeColor: c })
+				}
 				this.toast(mode === 'google' ? $t('msg.themeGoogleOn') : $t('msg.themeClassicOn'))
 			},
 			setTheme(color) {

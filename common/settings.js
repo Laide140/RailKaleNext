@@ -11,6 +11,7 @@ export const DEFAULT_SETTINGS = {
 	homeLayout: 'card', // 'card' | 'grid' | 'custom'
 	themeColor: '#3B7DD8',
 	themeMode: 'classic', // 'classic' 原版 | 'google' Google Material 3
+	classicThemeColor: '#3B7DD8', // 原版主题色，切 Google 前保存
 	apiSource: 'next', // 'next'（新，推荐） | 'railgo'（RailGo API）
 	// RailLog 访问方式：direct（优先直连）| proxy（优先代理）| auto（自动检测）
 	railLogMode: 'direct',
@@ -26,6 +27,12 @@ export function loadSettings() {
 	} catch (e) {}
 	// 字体功能已移除：清掉历史遗留的 uiFont 字段，避免脏数据
 	if (saved && saved.uiFont !== undefined) delete saved.uiFont
+	// 从旧版 Google 主题迁移：之前 Google 模式未切换默认种子色，仍是原版蓝
+	if (saved.themeMode === 'google' && !saved.md3PaletteMigrated) {
+		if (!saved.classicThemeColor) saved.classicThemeColor = saved.themeColor || '#3B7DD8'
+		saved.themeColor = '#6750A4'
+		saved.md3PaletteMigrated = true
+	}
 	return { ...DEFAULT_SETTINGS, ...saved }
 }
 
