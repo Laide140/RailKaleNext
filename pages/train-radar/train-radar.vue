@@ -21,6 +21,8 @@
 	/** 路网 GeoJSON 省份列表（与 radar.html 内一致） */
 	/** 单个省 GeoJSON 下载超时（毫秒）：60s 对 5–9MB 文件太小，会只剩小省份成功 */
 	const GEO_TIMEOUT = 240000
+	/** 路网并发下载数：33 省拆成 33 个独立请求，10 路并发（App 原生请求支持） */
+	const GEO_CONCURRENCY = 10
 
 	const FILE_LIST = [
 		'110000','120000','130000','140000','150000','210000','220000','230000',
@@ -194,7 +196,7 @@
 						}
 					}
 				}
-				await Promise.all(Array.from({ length: 6 }, () => worker()))
+				await Promise.all(Array.from({ length: GEO_CONCURRENCY }, () => worker()))
 				if (!this._alive) return
 				console.warn('[雷达] 路网处理完毕，成功 ' + (done - failed) + '/' + FILE_LIST.length + '，失败 ' + failed)
 				this.inject(wv, 'radarBridge.finishRails()')

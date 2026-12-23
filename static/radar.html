@@ -430,8 +430,8 @@ var COMPUTED = {
 				const base = GEO_BASE
 				const lines = []
 				let cursor = 0
-				// 33 个省文件，2 路并发要等一分多钟；提到 6 路能压到十几秒
-				const CONCURRENCY = 6
+				// 33 个省文件独立请求，10 路并发下载
+				const CONCURRENCY = 10
 
 				const worker = async () => {
 					while (cursor < files.length) {
