@@ -52,6 +52,15 @@ function removeBackground(data, dom, tolerance) {
  */
 export function cutoutLogo(src, ctxArg) {
 	// #ifdef H5
+	// 线上 H5 部署在 /h5/ 子路径下：/static/... 直接请求会打到站点根目录 404，
+	// 必须按 document.baseURI 解析成 /h5/static/... 再加载
+	const resolved = (() => {
+		try {
+			const x = String(src || '')
+			if (/^(data:|blob:|https?:)/.test(x)) return x
+			return new URL(x.replace(/^\/+/, ''), document.baseURI).href
+		} catch (e) { return src }
+	})()
 	return new Promise((resolve) => {
 		const img = new Image()
 		img.crossOrigin = 'anonymous'
@@ -69,11 +78,11 @@ export function cutoutLogo(src, ctxArg) {
 				resolve(cv.toDataURL('image/png'))
 			} catch (e) {
 				console.warn('[logo] H5 抠图失败', e)
-				resolve(src)
+				resolve(resolved)
 			}
 		}
-		img.onerror = () => resolve(src)
-		img.src = src
+		img.onerror = () => resolve(resolved)
+		img.src = resolved
 	})
 	// #endif
 
