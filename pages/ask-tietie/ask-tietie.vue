@@ -98,6 +98,26 @@
 									<text class="agent-time">{{ m.time }}</text>
 								</view>
 
+								<!-- 深度思考：流式时显示进行中，结束后可展开 -->
+								<view class="think-block" v-if="m.thinking || m.reasoning">
+									<view class="think-toggle" @tap="toggleReasoning(m)">
+										<view class="think-left">
+											<i class="fas fa-wand-magic-sparkles think-icon"></i>
+											<text class="think-label">{{ m.thinking ? '正在思考中' : ('已深度思考，用时 ' + (m.thinkingSeconds || 1) + ' 秒') }}</text>
+										</view>
+										<i class="fas think-chev" :class="m.showReasoning ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
+									</view>
+									<scroll-view class="think-body" scroll-y v-if="m.showReasoning">
+										<text class="think-text">{{ m.reasoning || '…' }}</text>
+									</scroll-view>
+								</view>
+
+								<!-- 正在调用工具 -->
+								<view class="tool-live" v-if="m.streaming && m.currentToolLabel">
+									<view class="tool-live-dot"></view>
+									<text>正在查询{{ m.currentToolLabel }}…</text>
+								</view>
+
 								<view class="steps" v-if="m.steps && m.steps.length">
 									<block v-for="(st, si) in m.steps" :key="si">
 										<view class="step-chip"><i class="fas fa-check"></i><text>{{ st }}</text></view>
@@ -105,7 +125,7 @@
 									</block>
 								</view>
 
-								<view class="agent-text"><text>{{ m.text }}</text></view>
+								<view class="agent-text" v-if="m.text"><text>{{ m.text }}</text><text class="stream-caret" v-if="m.streaming">▍</text></view>
 
 								<view class="plan-list" v-if="m.plans && m.plans.length">
 									<view class="plan-card" v-for="(p, pi) in m.plans" :key="p.id || pi" :class="{ best: pi === 0 }">
@@ -157,22 +177,16 @@
 										<i class="fas fa-route"></i><text>查看线路</text><i class="fas fa-chevron-right"></i>
 									</view>
 								</view>
+
+								<!-- 回答结束：工具调用统计 -->
+								<view class="tool-summary" v-if="!m.streaming && m.toolCount">
+									<i class="fas fa-check"></i>
+									<text>已调用 {{ m.toolCount }} 个工具</text>
+								</view>
 							</view>
 						</view>
 					</block>
-
-					<!-- 思考中 -->
-					<view class="msg-row assistant thinking-row" v-if="sending" id="chat-end">
-						<view class="mini-logo-wrap"><image class="mini-logo" src="/static/ask-tietie-mascot.png" mode="aspectFit" /></view>
-						<view class="agent-content">
-							<view class="agent-head"><text class="agent-name">问铁铁</text><text class="agent-time">正在思考</text></view>
-							<view class="thinking-card">
-								<view class="thinking-dots"><text></text><text></text><text></text></view>
-								<text class="thinking-text">{{ thinkingText }}</text>
-							</view>
-						</view>
-					</view>
-					<view id="chat-end" v-if="!sending"></view>
+					<view id="chat-end"></view>
 				</view>
 			</view>
 		</scroll-view>
@@ -339,7 +353,7 @@
 
 <script>
 	import pageAsComponent from '@/common/page-as-component.js'
-	import { askTietie } from '@/service/api.js'
+	import { askTietieStream } from '@/service/api.js'
 	import { loadAuth, startAuth, getAccessToken, refreshProfileAndQuota, logoutAuth, TIETIE_ACCOUNT_URL } from '@/common/tietie-oauth.js'
 	import { openExternalUrl } from '@/common/raillog-oauth.js'
 	import { markAskTietieUsed } from '@/common/app-icon.js'
@@ -363,6 +377,18 @@
 	const CONV_KEY = 'tietie_conversations_v1'
 	const ACTIVE_CONV_KEY = 'tietie_active_conv_v1'
 
+	// 工具名 → 用户可读的「正在查询…」文案
+	const TOOL_LABELS = {
+		station_resolve: '站点信息',
+		train_search: '车次',
+		train_timetable: '时刻表',
+		train_status: '正晚点',
+		route_candidates: '线路方案',
+		route_multi: '多站线路',
+		ticket_price: '票价',
+		station_info: '车站信息'
+	}
+
 	export default pageAsComponent({
 		data() {
 			return {
@@ -371,7 +397,6 @@
 				messages: [],
 				input: '',
 				sending: false,
-				sendingStep: 0,
 				scrollInto: '',
 				showAccount: false,
 				refreshing: false,
@@ -396,10 +421,6 @@
 			}
 		},
 		computed: {
-			thinkingText() {
-				const texts = ['正在查车次…', '正在比较线路…', '正在整理方案…']
-				return texts[Math.min(texts.length - 1, this.sendingStep || 0)]
-			},
 			isLoggedIn() { return !!(this.auth && this.auth.accessToken) },
 			userName() { return (this.auth && this.auth.user && (this.auth.user.name || this.auth.user.username)) || '铁铁用户' },
 			userId() { return (this.auth && this.auth.user && this.auth.user.sub) || '' },
@@ -620,6 +641,66 @@
 				this.input = text
 				this.$nextTick(() => this.send())
 			},
+			toolLabel(name) { return TOOL_LABELS[name] || name || '信息' },
+			toggleReasoning(m) {
+				if (!m) return
+				this.$set(m, 'showReasoning', !m.showReasoning)
+			},
+			scrollBottomSoon() {
+				if (this._scrollTimer) return
+				this._scrollTimer = setTimeout(() => {
+					this._scrollTimer = null
+					this.scrollBottom()
+				}, 80)
+			},
+			onStreamEvent(m, ev) {
+				if (!m || !ev || !ev.type) return
+				if (ev.type === 'reasoning') {
+					const c = String(ev.content || '')
+					if (c) {
+						const cur = String(m.reasoning || '')
+						if (cur.length < 20000) m.reasoning = (cur + c).slice(0, 20000)
+					}
+					this.scrollBottomSoon()
+					return
+				}
+				if (ev.type === 'tool') {
+					m.tools = m.tools || []
+					m.tools.push(ev.name || '')
+					m.toolCount = (m.toolCount || 0) + 1
+					m.currentToolLabel = this.toolLabel(ev.name)
+					this.scrollBottomSoon()
+					return
+				}
+				if (ev.type === 'delta') {
+					const c = String(ev.content || '')
+					if (c) {
+						if (!m.thinkingSeconds) m.thinkingSeconds = Math.max(1, Math.round((Date.now() - (m.startedAt || Date.now())) / 1000))
+						m.currentToolLabel = ''
+						m.text = (m.text || '') + c
+						this.scrollBottomSoon()
+					}
+				}
+			},
+			applyAskError(m, res) {
+				const code = res.code || ''
+				let text = res.message || '网络异常'
+				if (code === 'TIETIE_AUTH_REQUIRED') {
+					this.auth = null
+					text = '登录已过期，请重新登录铁铁账号。'
+				} else if (code === 'AI_QUOTA_EXCEEDED') {
+					text = res.message || '今日免费额度已用完，充值后可继续使用'
+				} else if (code === 'AI_UNAVAILABLE' || !code) {
+					text = '网络异常'
+				}
+				if (m) {
+					m.streaming = false
+					m.thinking = false
+					m.currentToolLabel = ''
+					m.text = (m.text ? m.text + '\n\n' : '') + text
+					if (!m.thinkingSeconds) m.thinkingSeconds = Math.max(1, Math.round((Date.now() - (m.startedAt || Date.now())) / 1000))
+				}
+			},
 			async send() {
 				const text = String(this.input || '').trim()
 				if (!text || this.sending) return
@@ -632,28 +713,32 @@
 				const conv = this.ensureConversation(text)
 				conv.updatedAt = Date.now()
 				this.messages.push({ id: safeId('u'), role: 'user', text, time: timeNow() })
+				const now = Date.now()
+				const assistant = {
+					id: safeId('a'), role: 'assistant', text: '', time: timeNow(),
+					streaming: true, thinking: true, reasoning: '', thinkingSeconds: 0, showReasoning: false,
+					tools: [], toolCount: 0, currentToolLabel: '', startedAt: now
+				}
+				this.messages.push(assistant)
 				this.saveConversations()
 				this.sending = true
-				this.sendingStep = 0
-				this._stepT1 = setTimeout(() => { if (this.sending) this.sendingStep = 1 }, 1200)
-				this._stepT2 = setTimeout(() => { if (this.sending) this.sendingStep = 2 }, 2800)
 				this.scrollBottom()
 				try {
 					const token = await getAccessToken()
 					if (!token) {
 						this.auth = null
-						this.messages.push({ id: safeId('a'), role: 'assistant', text: '登录已过期，请重新登录铁铁账号。', time: timeNow() })
+						this.applyAskError(assistant, { code: 'TIETIE_AUTH_REQUIRED', message: '请先登录问铁铁' })
 						conv.updatedAt = Date.now()
 						this.saveConversations()
 						return
 					}
 					const history = this.messages
-						.filter(m => m.role === 'user' || m.role === 'assistant')
+						.filter(m => (m.role === 'user' || m.role === 'assistant') && String(m.text || '').trim())
 						.slice(-10)
 						.map(m => ({ role: m.role, content: m.text }))
-					const res = await askTietie(history, this.agentState, token)
+					const res = await askTietieStream(history, this.agentState, token, (ev) => this.onStreamEvent(assistant, ev))
 					if (!res || res.ok === false) {
-						this.handleAskError(res || {})
+						this.applyAskError(assistant, res || {})
 						conv.updatedAt = Date.now()
 						this.saveConversations()
 						return
@@ -661,45 +746,29 @@
 					this.agentState = res.state || this.agentState
 					conv.state = this.agentState
 					this.mergeQuota(res.quota)
-					// 首次成功使用问铁铁 → 解锁铁铁图标
+					// 首次成功使用问铁铁 → 解锁铁铁图标（仅 Android App 生效）
 					if (markAskTietieUsed()) {
 						uni.showToast({ title: '已解锁铁铁图标', icon: 'none' })
 					}
 					const plans = (res.plans || []).slice(0, 3).map((p, i) => this.preparePlan(p, i))
-					this.messages.push({
-						id: safeId('a'),
-						role: 'assistant',
-						text: res.reply || (plans.length ? '帮你找到了这几个方案：' : '暂时没查到合适的方案，换个条件试试。'),
-						plans,
-						actions: res.actions || [],
-						time: timeNow()
-					})
+					assistant.text = res.reply || assistant.text || (plans.length ? '帮你找到了这几个方案：' : '暂时没查到合适的方案，换个条件试试。')
+					assistant.plans = plans
+					assistant.actions = res.actions || []
+					assistant.streaming = false
+					assistant.thinking = false
+					assistant.currentToolLabel = ''
+					if (!assistant.thinkingSeconds) assistant.thinkingSeconds = Math.max(1, Math.round((Date.now() - (assistant.startedAt || now)) / 1000))
 					conv.updatedAt = Date.now()
 					this.saveConversations()
 				} catch (e) {
-					this.messages.push({ id: safeId('a'), role: 'assistant', text: '网络异常', time: timeNow() })
+					this.applyAskError(assistant, { code: 'AI_UNAVAILABLE' })
 					conv.updatedAt = Date.now()
 					this.saveConversations()
 				} finally {
-					clearTimeout(this._stepT1)
-					clearTimeout(this._stepT2)
+					if (this._scrollTimer) { clearTimeout(this._scrollTimer); this._scrollTimer = null }
 					this.sending = false
-					this.sendingStep = 0
 					this.scrollBottom()
 				}
-			},
-			handleAskError(res) {
-				const code = res.code || ''
-				let text = res.message || '网络异常'
-				if (code === 'TIETIE_AUTH_REQUIRED') {
-					this.auth = null
-					text = '登录已过期，请重新登录铁铁账号。'
-				} else if (code === 'AI_QUOTA_EXCEEDED') {
-					text = res.message || '今日免费额度已用完，充值后可继续使用'
-				} else if (code === 'AI_UNAVAILABLE' || !code) {
-					text = '网络异常'
-				}
-				this.messages.push({ id: safeId('a'), role: 'assistant', text, time: timeNow() })
 			},
 			mergeQuota(q) {
 				if (!q || !this.auth) return
@@ -999,4 +1068,21 @@
 	.conv-action-cancel, .conv-action-danger { flex: 1; height: 44px; line-height: 44px; text-align: center; border-radius: 12px; font-size: 13.5px; font-weight: 600; }
 	.conv-action-cancel { background: var(--fill); color: var(--secondary); }
 	.conv-action-danger { background: #d64545; color: #fff; }
+
+	/* ===== 深度思考 / 工具调用 ===== */
+	.think-block { margin-bottom: 7px; }
+	.think-toggle { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; padding: 3px 1px; color: var(--secondary); font-size: 11px; }
+	.think-left { display: inline-flex; align-items: center; gap: 5px; }
+	.think-icon { font-size: 10px; color: var(--theme-text); opacity: .85; }
+	.think-label { font-size: 11px; color: var(--secondary); }
+	.think-chev { font-size: 8px; opacity: .7; margin-left: 3px; }
+	.think-body { margin-top: 4px; max-height: 260px; box-sizing: border-box; padding: 9px 11px; border-left: 2px solid var(--theme-soft); border-radius: 0 12px 12px 0; background: rgba(255,255,255,.55); }
+	.think-text { display: block; font-size: 11.5px; line-height: 1.65; color: var(--secondary); white-space: pre-wrap; word-break: break-word; }
+	.tool-live { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 7px; padding: 4px 9px; border-radius: 999px; background: var(--theme-fill); color: var(--theme-strong); font-size: 10.5px; }
+	.tool-live-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--theme); animation: toolPulse 1.1s infinite ease-in-out; }
+	@keyframes toolPulse { 0%, 100% { opacity: .3; transform: scale(.85); } 50% { opacity: 1; transform: scale(1.1); } }
+	.tool-summary { display: flex; align-items: center; gap: 5px; margin-top: 8px; padding-left: 2px; font-size: 10.5px; color: var(--secondary); }
+	.tool-summary i { font-size: 9px; color: var(--theme-text); }
+	.stream-caret { color: var(--theme-text); margin-left: 2px; animation: streamBlink .8s steps(1) infinite; }
+	@keyframes streamBlink { 50% { opacity: 0; } }
 </style>

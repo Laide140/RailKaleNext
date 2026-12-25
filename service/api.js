@@ -2024,6 +2024,210 @@ export function askTietie(messages, state, accessToken) {
 	})
 }
 
+/** 解析 SSE 文本流：把所有 data: 事件 JSON 回调出去 */
+function createSseParser(onEvent) {
+	let buf = ''
+	function handleBlock(block) {
+		let payload = ''
+		block.split('\n').forEach((line) => {
+			if (line.indexOf('data:') !== 0) return
+			payload += line.slice(5).replace(/^ /, '')
+		})
+		if (!payload) return
+		try {
+			const ev = JSON.parse(payload)
+			if (ev && typeof onEvent === 'function') onEvent(ev)
+		} catch (e) {}
+	}
+	return {
+		push(text) {
+			buf += String(text || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+			let i
+			while ((i = buf.indexOf('\n\n')) >= 0) {
+				const block = buf.slice(0, i)
+				buf = buf.slice(i + 2)
+				handleBlock(block)
+			}
+		},
+		flush() {
+			if (buf.trim()) handleBlock(buf)
+			buf = ''
+		}
+	}
+}
+
+function sseErrorResult(statusCode, data, raw) {
+	let d = data
+	if (!d && raw) {
+		try { d = JSON.parse(raw) } catch (e) { d = null }
+	}
+	const code = (d && d.code) || (statusCode === 401 ? 'TIETIE_AUTH_REQUIRED' : (statusCode === 429 ? 'AI_QUOTA_EXCEEDED' : 'AI_UNAVAILABLE'))
+	return Object.assign({
+		ok: false,
+		code,
+		message: (d && (d.message || d.msg)) || (statusCode === 429 ? '今日免费额度已用完，充值后可继续使用' : '网络异常'),
+		statusCode: statusCode || 0
+	}, d || {})
+}
+
+/**
+ * 问铁铁 SSE 流式对话
+ * POST /api/v3/askTietie
+ * Accept: text/event-stream
+ *
+ * onEvent(ev) 会收到 reasoning / tool / delta 事件；final 事件由 Promise 返回完整 data。
+ * 返回：与 askTietie 相同的完整结果对象（ok/reply/plans/usage/quota...）
+ *
+ * H5 用 fetch + ReadableStream；App 用 uni.request 的 enableChunked + onChunkReceived。
+ */
+export function askTietieStream(messages, state, accessToken, onEvent) {
+	const url = NEXT_BASE + '/askTietie'
+	const token = String(accessToken || '')
+	const body = { messages: messages || [], state: state || {}, stream: true }
+	const headers = {
+		'Content-Type': 'application/json',
+		'Accept': 'text/event-stream',
+		'Authorization': 'Bearer ' + token
+	}
+	let finalData = null
+	let streamError = null
+	let sawEvent = false
+	const parser = createSseParser((ev) => {
+		sawEvent = true
+		if (ev && ev.type === 'final') {
+			finalData = ev.data || null
+			return
+		}
+		if (ev && ev.type === 'error') {
+			streamError = {
+				ok: false,
+				code: ev.code || (ev.data && ev.data.code) || 'AI_UNAVAILABLE',
+				message: ev.message || (ev.data && ev.data.message) || '网络异常',
+				statusCode: 0
+			}
+			return
+		}
+		if (typeof onEvent === 'function') onEvent(ev)
+	})
+
+	// #ifdef H5
+	return new Promise((resolve) => {
+		const run = async () => {
+			let resp
+			try {
+				resp = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) })
+			} catch (e) {
+				return resolve({ ok: false, code: 'AI_UNAVAILABLE', message: '网络异常', statusCode: 0 })
+			}
+			const ct = String((resp.headers && resp.headers.get('content-type')) || '').toLowerCase()
+			if (ct.indexOf('text/event-stream') < 0) {
+				let raw = ''
+				let d = null
+				try { raw = await resp.text() } catch (e) {}
+				try { d = raw ? JSON.parse(raw) : null } catch (e) {}
+				return resolve(sseErrorResult(resp.status, d, raw))
+			}
+			const reader = resp.body && resp.body.getReader ? resp.body.getReader() : null
+			if (!reader) return resolve({ ok: false, code: 'AI_UNAVAILABLE', message: '网络异常', statusCode: resp.status || 0 })
+			const decoder = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8') : null
+			try {
+				while (true) {
+					const r = await reader.read()
+					if (r.value) {
+						const text = decoder ? decoder.decode(r.value, { stream: true }) : ''
+						parser.push(text)
+						if (finalData || streamError) { try { reader.cancel() } catch (e) {}; break }
+					}
+					if (r.done) break
+				}
+				if (!finalData && decoder) {
+					const tail = decoder.decode()
+					if (tail) parser.push(tail)
+				}
+				parser.flush()
+				if (streamError) return resolve(streamError)
+				if (finalData) return resolve(finalData)
+				return resolve({ ok: false, code: 'AI_UNAVAILABLE', message: '网络异常', statusCode: resp.status || 0 })
+			} catch (e) {
+				return resolve({ ok: false, code: 'AI_UNAVAILABLE', message: '网络异常', statusCode: 0 })
+			}
+		}
+		run()
+	})
+	// #endif
+
+	// #ifdef APP-PLUS
+	return new Promise((resolve) => {
+		let settled = false
+		let rawText = ''
+		let gotChunk = false
+		let decoder = null
+		try { decoder = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8') : null } catch (e) {}
+		const finish = (v) => {
+			if (settled) return
+			settled = true
+			resolve(v)
+		}
+		const decode = (data, stream) => {
+			if (typeof data === 'string') return data
+			let bytes = null
+			try {
+				if (data instanceof ArrayBuffer) bytes = new Uint8Array(data)
+				else if (data && data.buffer) bytes = new Uint8Array(data.buffer, data.byteOffset || 0, data.byteLength || data.buffer.byteLength || 0)
+			} catch (e) {}
+			if (!bytes) return ''
+			if (decoder) { try { return decoder.decode(bytes, { stream: stream !== false }) } catch (e) {} }
+			try {
+				let str = ''
+				for (let i = 0; i < bytes.length; i++) str += String.fromCharCode(bytes[i])
+				return decodeURIComponent(escape(str))
+			} catch (e) { return '' }
+		}
+		const task = uni.request({
+			url,
+			method: 'POST',
+			header: headers,
+			data: JSON.stringify(body),
+			enableChunked: true,
+			responseType: 'text',
+			timeout: 120000,
+			success: (r) => {
+				if (!gotChunk && r.data) {
+					gotChunk = true
+					rawText += decode(r.data, false)
+					parser.push(decode(r.data, false))
+				}
+				if (streamError) { finish(streamError); return }
+				if (finalData) { finish(finalData); return }
+				parser.flush()
+				if (streamError) { finish(streamError); return }
+				if (finalData) { finish(finalData); return }
+				let d = null
+				try { d = rawText ? JSON.parse(rawText) : null } catch (e) {}
+				finish(sseErrorResult(r.statusCode || 0, d, rawText))
+			},
+			fail: () => finish({ ok: false, code: 'AI_UNAVAILABLE', message: '网络异常', statusCode: 0 })
+		})
+		if (task && typeof task.onChunkReceived === 'function') {
+			task.onChunkReceived((res) => {
+				if (finalData || streamError || settled) return
+				gotChunk = true
+				const text = decode(res && res.data, true)
+				rawText += text
+				parser.push(text)
+				if (streamError) {
+					try { if (task.abort) task.abort() } catch (e) {}
+					finish(streamError)
+				} else if (finalData) {
+					try { if (task.abort) task.abort() } catch (e) {}
+					finish(finalData)
+				}
+			})
+		}
+	})
+	// #endif
+}
+
 /**
  * 14. 列车广播 TTS 语音合成 - 百度
  */
@@ -2060,6 +2264,7 @@ export default {
 	getStationRouteAll,
 	getStationRouteMulti,
 	askTietie,
+	askTietieStream,
 	getLuckyTrain,
 	getUpdateList,
 	getTmism,
