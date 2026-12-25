@@ -96,7 +96,6 @@
 								<view class="agent-head">
 									<text class="agent-name">问铁铁</text>
 									<text class="agent-time">{{ m.time }}</text>
-									<text class="agent-badge" v-if="m.demoTag">预览</text>
 								</view>
 
 								<view class="steps" v-if="m.steps && m.steps.length">
@@ -254,9 +253,7 @@
 	import { openExternalUrl } from '@/common/raillog-oauth.js'
 
 	function pad(n) { return String(n).padStart(2, '0') }
-	function dayStr(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) }
 	function timeNow() { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()) }
-	function tomorrow() { const d = new Date(); d.setDate(d.getDate() + 1); return d }
 	function durationText(dur) {
 		const s = String(dur || '')
 		const m = /^(\d{1,2}):(\d{2})$/.exec(s)
@@ -270,7 +267,6 @@
 		data() {
 			return {
 				safeTop: 0,
-				demo: false,
 				auth: null,
 				messages: [],
 				input: '',
@@ -331,16 +327,7 @@
 			uni.$on('tietie-auth-changed', this._onAuth)
 		},
 		onUnload() { try { uni.$off('tietie-auth-changed', this._onAuth) } catch (e) {} },
-		onLoad(options) {
-			const o = options || {}
-			let demoFlag = String(o.demo || '') === '1'
-			// 兼容 H5 直接打开 /#/pages/ask-tietie/ask-tietie?demo=1
-			// （组件模式下 onLoad 由 page-as-component 转发，页面模式下由框架传入）
-			// #ifdef H5
-			try { if (typeof window !== 'undefined' && /[?&]demo=1(?:&|$)/.test(window.location.href)) demoFlag = true } catch (e) {}
-			// #endif
-			this.demo = demoFlag
-			if (this.demo) { this.setupDemo(); return }
+		onLoad() {
 			this.auth = loadAuth()
 			this.syncAuth()
 		},
@@ -358,7 +345,6 @@
 				} catch (e) {}
 			},
 			async login() {
-				if (this.demo) { this.auth = this.demoAuth(); return }
 				this.refreshing = true
 				try {
 					const r = await startAuth()
@@ -386,7 +372,6 @@
 			async send() {
 				const text = String(this.input || '').trim()
 				if (!text || this.sending) return
-				if (this.demo) { this.sendDemo(text); return }
 				if (!this.auth) {
 					uni.showToast({ title: '请先登录铁铁账号', icon: 'none' })
 					this.login()
@@ -500,7 +485,6 @@
 			},
 			async refreshQuota() {
 				if (this.refreshing) return
-				if (this.demo) { uni.showToast({ title: '额度已刷新', icon: 'none' }); return }
 				this.refreshing = true
 				try {
 					const a = await refreshProfileAndQuota()
@@ -512,52 +496,13 @@
 				try { openExternalUrl(TIETIE_ACCOUNT_URL) } catch (e) { uni.showToast({ title: '无法打开账号中心', icon: 'none' }) }
 			},
 			async logout() {
-				if (!this.demo) await logoutAuth()
+				await logoutAuth()
 				this.auth = null
 				this.showAccount = false
 				this.messages = []
 				uni.showToast({ title: '已退出登录', icon: 'none' })
 			},
-			demoAuth() {
-				return {
-					accessToken: 'demo',
-					user: { sub: 'u_0a4330efdff6', name: '赖德' },
-					quota: { balanceMicro: 820000, balanceYuan: '0.82', todaySpentMicro: 24000, todaySpentYuan: '0.024', dailyLimitMicro: 100000, dailyLimitYuan: '0.10', balanceOk: true, quotaOk: true, status: 'active' }
-				}
-			},
-			setupDemo() {
-				this.auth = this.demoAuth()
-				const d = tomorrow()
-				const date = dayStr(d)
-				const md = (d.getMonth() + 1) + '月' + d.getDate() + '日'
-				const plans = [
-					{ id: 'p1', trainNo: 'G1', from: '北京南', to: '上海虹桥', date, departTime: '06:30', arriveTime: '11:24', duration: '04:54', price: 795, transferCount: 0, stationCount: 7, tags: ['上午出发'], best: true },
-					{ id: 'p2', trainNo: 'G547', from: '北京南', to: '上海虹桥', date, departTime: '06:18', arriveTime: '12:11', duration: '05:53', price: 795, transferCount: 0, stationCount: 8, tags: ['上午出发'] },
-					{ id: 'p3', trainNo: 'G531', from: '北京南', to: '上海虹桥', date, departTime: '06:08', arriveTime: '12:04', duration: '05:56', price: 795, transferCount: 0, stationCount: 9, tags: ['上午出发'] }
-				].map((p, i) => this.preparePlan(p, i))
-				this.messages = [
-					{ id: 'd1', role: 'user', text: '明天北京南到上海虹桥，上午出发，少换乘', time: '09:41' },
-					{
-						id: 'd2', role: 'assistant', text: '上午的直达车不少，G1 最快也最稳；想晚一点出门，可以看 G547 或 G531。先给你排了这三个：',
-						steps: ['查询车次', '比较线路', '整理方案'], plans, time: '09:41'
-					}
-				]
-			},
-			sendDemo(text) {
-				this.input = ''
-				this.messages.push({ id: safeId('u'), role: 'user', text, time: timeNow() })
-				this.sending = true
-				this.scrollBottom()
-				setTimeout(() => {
-					this.sending = false
-					this.messages.push({
-						id: safeId('a'), role: 'assistant',
-						text: '这是界面预览。接上 V3 的 askTietie 后，换时间、改偏好、查票价都会重新为你规划。',
-						time: timeNow()
-					})
-					this.scrollBottom()
-				}, 900)
-			}
+
 		}
 	})
 </script>
@@ -635,7 +580,6 @@
 	.agent-head { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
 	.agent-name { font-size: 11px; font-weight: 700; color: var(--label); }
 	.agent-time { font-size: 9.5px; color: var(--secondary); }
-	.agent-badge { font-size: 9px; color: var(--theme-text); background: var(--theme-soft); border-radius: 5px; padding: 1px 5px; }
 	.steps { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 7px; }
 	.step-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; border-radius: 999px; background: rgba(255,255,255,.75); border: 1px solid rgba(255,255,255,.95); font-size: 9.5px; color: var(--secondary); }
 	.step-chip i { font-size: 8px; color: #13a35c; }
