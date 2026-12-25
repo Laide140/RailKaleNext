@@ -68,7 +68,7 @@
 	import pageAsComponent from '@/common/page-as-component.js'
 	import { t as $t } from '@/common/i18n.js'
 
-	import { getTrainBroadcastUrl, getTypedBroadcastUrl } from '@/service/api.js'
+	import { getTypedBroadcastUrl } from '@/service/api.js'
 	import SlideTabs from '@/components/slide-tabs/slide-tabs.vue'
 
 	const PRESETS = [
@@ -85,7 +85,7 @@
 					{ key: 'yicheng', label: '易程' },
 					{ key: 'beihai', label: '北海' },
 					{ key: 'jingzhang', label: '京张' },
-					{ key: 'xunfei', label: '广铁（讯飞）' }
+					{ key: 'xiaoyan', label: '广铁（讯飞）' }
 				]
 			},
 			sourceIndex() {
@@ -137,9 +137,7 @@
 					this.destroyAudio()
 
 					const content = this.text.trim()
-					const url = this.source === 'xunfei'
-						? getTrainBroadcastUrl(content)
-						: getTypedBroadcastUrl(content, this.source)
+					const url = getTypedBroadcastUrl(content, this.source)
 
 					const tempPath = await new Promise((resolve, reject) => {
 						uni.downloadFile({
