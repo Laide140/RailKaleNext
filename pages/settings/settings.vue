@@ -210,6 +210,7 @@
 				>
 					<image class="icon-preview" :src="ic.img" mode="aspectFill"></image>
 					<text class="icon-name">{{ ic.name }}</text>
+					<text class="icon-lock" v-if="ic.requireAskTietie && !tietieUsed">{{ $t('settings.iconLocked') }}</text>
 					<view class="icon-check" v-if="iconId === ic.id"><i class="fas fa-check"></i></view>
 				</view>
 			</view>
@@ -321,7 +322,7 @@
 	import { KEY_DEFS } from '@/common/keys.js'
 	import {
 		APP_ICONS, getCurrentIconId, setAppIcon, isIconSwitchSupported, syncCurrentIcon,
-		iconNeedsRailgo, hasRailgo
+		iconNeedsRailgo, hasRailgo, hasUsedAskTietie
 	} from '@/common/app-icon.js'
 
 	export default {
@@ -349,7 +350,8 @@
 				busyText: '',
 				appIcons: APP_ICONS,
 				iconSupported: false,
-				railgoInstalled: true
+				railgoInstalled: true,
+				tietieUsed: hasUsedAskTietie()
 			}
 		},
 		computed: {
@@ -399,6 +401,9 @@
 				this.hsl = hexToHsl(v)
 				this.hexInput = v
 			}
+		},
+		onShow() {
+			this.tietieUsed = hasUsedAskTietie()
 		},
 		onLoad() {
 			this.localeChoice = hasManualLocale() ? getLocale() : ''
@@ -457,8 +462,9 @@
 			},
 			// 该图标当前能否使用（不看支持与否，只看依赖）
 			isIconAvailable(ic) {
-				if (!ic.requireRailgo) return true
-				return this.railgoInstalled
+				if (ic.requireAskTietie && !this.tietieUsed) return false
+				if (ic.requireRailgo) return this.railgoInstalled
+				return true
 			},
 			/**
 			 * 切换语言
@@ -584,6 +590,11 @@
 				if (id === this.iconId) return
 				if (!this.iconSupported) {
 					this.toast('当前版本不支持切换图标')
+					return
+				}
+				const iconDef = APP_ICONS.find(x => x.id === id)
+				if (iconDef && iconDef.requireAskTietie && !this.tietieUsed) {
+					this.toast($t('msg.iconNeedTietie'))
 					return
 				}
 				// 铁路万花行图标依赖 RailGo，其余图标不需要
@@ -997,6 +1008,7 @@
 		box-shadow: 0 2px 8px rgba(0,0,0,0.12);
 	}
 	.icon-name { font-size: 12.5px; color: var(--label); font-weight: 500; }
+	.icon-lock { position: absolute; top: 7px; left: 7px; padding: 1px 5px; border-radius: 5px; background: rgba(30, 35, 45, .55); color: #fff; font-size: 8px; line-height: 1.5; }
 	.icon-check {
 		position: absolute;
 		top: 8px;

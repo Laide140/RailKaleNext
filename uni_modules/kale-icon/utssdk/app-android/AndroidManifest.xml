@@ -31,6 +31,18 @@
         </activity-alias>
 
         <activity-alias
+            android:name="com.railkale.icon.IconTietie"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/rk_tietie"
+            android:targetActivity="io.dcloud.PandoraEntry">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
             android:name="com.railkale.icon.IconRkKale"
             android:enabled="false"
             android:exported="true"

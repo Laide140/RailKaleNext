@@ -22,8 +22,23 @@ export const APP_ICONS = [
 	// 顺序即设置页展示顺序：RailKale（默认）→ NEXT → 铁路万花筒
 	{ id: 'IconRailKale', name: 'RailKale', desc: '默认图标', img: '/static/icon_rkicon.png' },
 	{ id: 'IconDefault', name: 'NEXT', desc: '早期图标', img: '/static/icon_next.png' },
-	{ id: 'IconRkKale', name: '铁路万花筒', desc: '旧版图标', img: '/static/icon_rk_kale.png' }
+	{ id: 'IconRkKale', name: '铁路万花筒', desc: '旧版图标', img: '/static/icon_rk_kale.png' },
+	{ id: 'IconTietie', name: '铁铁', desc: '使用一次问铁铁后解锁', img: '/static/icon_tietie.png', requireAskTietie: true }
 ]
+
+/** 是否使用过问铁铁（解锁铁铁图标） */
+export const ASK_TIETIE_USED_KEY = 'tietie_used_once'
+
+export function hasUsedAskTietie() {
+	try { return !!uni.getStorageSync(ASK_TIETIE_USED_KEY) } catch (e) { return false }
+}
+
+/** 标记已使用问铁铁；返回是否是第一次解锁 */
+export function markAskTietieUsed() {
+	const first = !hasUsedAskTietie()
+	try { uni.setStorageSync(ASK_TIETIE_USED_KEY, 1) } catch (e) {}
+	return first
+}
 
 /**
  * 该图标是否要求已安装 RailGo

@@ -7,18 +7,18 @@
 		<!-- 自定义顶栏：左上角灰色线稿 logo -->
 		<view class="topbar" :style="{ paddingTop: (safeTop + 10) + 'px' }">
 			<view class="brand">
+				<view class="menu-btn" @tap="openSidebar" title="会话">
+					<i class="fas fa-bars"></i>
+				</view>
 				<view class="brand-logo-wrap">
 					<image class="brand-logo" src="/static/ask-tietie-mascot.png" mode="aspectFit" />
 				</view>
 				<view class="brand-text">
 					<text class="brand-name">问铁铁</text>
-					<text class="brand-sub">RailKale 出行助手</text>
+					<text class="brand-sub">{{ activeConvTitle || 'RailKale 出行助手' }}</text>
 				</view>
 			</view>
 			<view class="top-actions">
-				<view class="mini-btn" v-if="messages.length" @tap="resetChat" title="新对话">
-					<i class="fas fa-plus"></i>
-				</view>
 				<view class="mini-btn" @tap="goBack" title="返回">
 					<i class="fas fa-chevron-left"></i>
 				</view>
@@ -202,6 +202,97 @@
 			<text class="ai-note">问铁铁可能会出错，请以车站实际信息为准</text>
 		</view>
 
+		<!-- 会话侧栏（类似 DeepSeek 的会话列表） -->
+		<view class="side-mask" v-if="sidebarOpen" @tap="sidebarOpen = false">
+			<view class="side" @tap.stop :style="{ paddingTop: (safeTop + 12) + 'px' }">
+				<view class="side-head">
+					<view class="side-brand">
+						<image class="side-logo" src="/static/ask-tietie-mascot.png" mode="aspectFit" />
+						<text class="side-brand-name">问铁铁</text>
+					</view>
+					<view class="side-close" @tap="sidebarOpen = false"><i class="fas fa-xmark"></i></view>
+				</view>
+
+				<view class="side-new-btn" @tap="newChat">
+					<view class="side-new-icon"><i class="fas fa-plus"></i></view>
+					<text>开启新对话</text>
+				</view>
+
+				<view class="side-search">
+					<i class="fas fa-search"></i>
+					<input class="side-search-input" v-model="convSearch" placeholder="搜索会话" placeholder-class="side-search-ph" />
+					<text class="side-search-clear" v-if="convSearch" @tap="convSearch = ''">✕</text>
+				</view>
+
+				<scroll-view class="side-scroll" scroll-y :show-scrollbar="false">
+					<view class="side-list" v-if="convGroups.length">
+						<view class="conv-group" v-for="g in convGroups" :key="g.label">
+							<text class="conv-group-title">{{ g.label }}</text>
+							<view
+								class="conv-item"
+								v-for="c in g.items"
+								:key="c.id"
+								:class="{ active: c.id === activeConvId }"
+								@tap="openConversation(c)"
+							>
+								<view class="conv-title-wrap">
+									<input
+										v-if="renamingId === c.id"
+										class="conv-rename-input"
+										v-model="renameText"
+										:focus="true"
+										maxlength="40"
+										@confirm="finishRename(c)"
+										@blur="finishRename(c)"
+										@tap.stop
+									/>
+									<text v-else class="conv-title">{{ c.title }}</text>
+								</view>
+								<view class="conv-more" v-if="renamingId !== c.id" @tap.stop="openConvAction(c)">
+									<text>⋯</text>
+								</view>
+							</view>
+						</view>
+					</view>
+					<view class="side-empty" v-else>
+						<i class="fas fa-comment-dots"></i>
+						<text class="side-empty-title">{{ convSearch ? '没有匹配的会话' : '还没有会话' }}</text>
+						<text class="side-empty-sub">{{ convSearch ? '换个关键词试试' : '开启一段新的行程规划吧' }}</text>
+					</view>
+				</scroll-view>
+
+				<view class="side-account" @tap="openSidebarAccount">
+					<view class="avatar side-avatar" v-if="auth"><text class="avatar-txt">{{ initial }}</text></view>
+					<view class="avatar side-avatar side-avatar-guest" v-else><i class="fas fa-user"></i></view>
+					<view class="side-account-main">
+						<text class="side-account-name">{{ auth ? userName : '登录铁铁账号' }}</text>
+						<text class="side-account-sub">{{ auth ? ('今日 ¥' + todaySpentShort + ' · 余额 ¥' + balanceYuan) : '登录后保存额度与账号信息' }}</text>
+					</view>
+					<i class="fas fa-chevron-right side-account-arrow"></i>
+				</view>
+				<text class="side-note">会话仅保存在本机</text>
+			</view>
+		</view>
+
+		<!-- 会话操作：重命名 / 删除 -->
+		<view class="conv-action-mask" v-if="showConvAction" @tap="closeConvAction">
+			<view class="conv-action-sheet" @tap.stop>
+				<view class="conv-action-title">{{ convActionTitle }}</view>
+				<block v-if="convActionMode === 'menu'">
+					<view class="conv-action-btn" @tap="beginRenameAction"><i class="fas fa-pen"></i><text>重命名</text></view>
+					<view class="conv-action-btn danger" @tap="convActionMode = 'confirm'"><i class="fas fa-trash-can"></i><text>删除会话</text></view>
+					<view class="conv-action-cancel-full" @tap="closeConvAction">取消</view>
+				</block>
+				<block v-else>
+					<text class="conv-action-confirm">删除后不可恢复，确定删除这个会话吗？</text>
+					<view class="conv-action-row">
+						<view class="conv-action-cancel" @tap="closeConvAction">取消</view>
+						<view class="conv-action-danger" @tap="confirmDeleteAction">删除</view>
+					</view>
+				</block>
+			</view>
+		</view>
+
 		<!-- 账户 / 额度面板 -->
 		<view class="sheet-mask" v-if="showAccount" @tap="showAccount = false">
 			<view class="sheet" @tap.stop>
@@ -251,6 +342,7 @@
 	import { askTietie } from '@/service/api.js'
 	import { loadAuth, startAuth, getAccessToken, refreshProfileAndQuota, logoutAuth, TIETIE_ACCOUNT_URL } from '@/common/tietie-oauth.js'
 	import { openExternalUrl } from '@/common/raillog-oauth.js'
+	import { markAskTietieUsed } from '@/common/app-icon.js'
 
 	function pad(n) { return String(n).padStart(2, '0') }
 	function timeNow() { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()) }
@@ -262,6 +354,14 @@
 		return (h ? h + '时' : '') + (mi ? mi + '分' : '')
 	}
 	function safeId(prefix) { return prefix + '_' + Date.now() + '_' + Math.floor(Math.random() * 10000) }
+	function blankState() { return { from: '', to: '', date: '', timePreference: '', preference: [], via: [] } }
+	function makeConvTitle(text) {
+		const t = String(text || '').replace(/\s+/g, ' ').trim()
+		return t ? (t.length > 26 ? t.slice(0, 26) + '…' : t) : '新对话'
+	}
+
+	const CONV_KEY = 'tietie_conversations_v1'
+	const ACTIVE_CONV_KEY = 'tietie_active_conv_v1'
 
 	export default pageAsComponent({
 		data() {
@@ -281,7 +381,18 @@
 					{ icon: 'fa-route', text: '广州南到武汉，下午到就行' },
 					{ icon: 'fa-ticket', text: 'G1 二等座多少钱？' }
 				],
-				quickReplies: ['换成下午出发', '只看直达', '看票价']
+				quickReplies: ['换成下午出发', '只看直达', '看票价'],
+				// 会话管理
+				conversations: [],
+				activeConvId: '',
+				sidebarOpen: false,
+				convSearch: '',
+				showConvAction: false,
+				convActionId: '',
+				convActionTitle: '',
+				convActionMode: 'menu',
+				renamingId: '',
+				renameText: ''
 			}
 		},
 		computed: {
@@ -319,7 +430,34 @@
 				if (!limit) return 0
 				return Math.max(0, Math.min(100, Math.round(spent / limit * 100)))
 			},
-			canSend() { return !!String(this.input || '').trim() && !this.sending }
+			canSend() { return !!String(this.input || '').trim() && !this.sending },
+			activeConvTitle() {
+				const c = this.conversations.find(x => x.id === this.activeConvId)
+				return c ? c.title : ''
+			},
+			convGroups() {
+				const q = String(this.convSearch || '').trim().toLowerCase()
+				const list = this.conversations
+					.filter(c => {
+						if (!q) return true
+						if (String(c.title || '').toLowerCase().includes(q)) return true
+						return (c.messages || []).some(m => String(m.text || '').toLowerCase().includes(q))
+					})
+					.slice()
+					.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0))
+				const now = new Date(); now.setHours(0, 0, 0, 0)
+				const t0 = now.getTime(); const DAY = 86400000
+				const buckets = { '今天': [], '昨天': [], '7 天内': [], '更早': [] }
+				list.forEach(c => {
+					const ts = c.updatedAt || c.createdAt || 0
+					let key = '更早'
+					if (ts >= t0) key = '今天'
+					else if (ts >= t0 - DAY) key = '昨天'
+					else if (ts >= t0 - 6 * DAY) key = '7 天内'
+					buckets[key].push(c)
+				})
+				return Object.keys(buckets).filter(k => buckets[k].length).map(k => ({ label: k, items: buckets[k] }))
+			}
 		},
 		mounted() {
 			try { this.safeTop = (uni.getSystemInfoSync().statusBarHeight || 0) } catch (e) {}
@@ -328,6 +466,7 @@
 		},
 		onUnload() { try { uni.$off('tietie-auth-changed', this._onAuth) } catch (e) {} },
 		onLoad() {
+			this.loadConversations()
 			this.auth = loadAuth()
 			this.syncAuth()
 		},
@@ -358,11 +497,123 @@
 				if (pages && pages.length > 1) uni.navigateBack({ delta: 1 })
 				else uni.switchTab({ url: '/pages/home/home' })
 			},
-			resetChat() {
+			// ===== 会话管理 =====
+			loadConversations() {
+				let raw = ''
+				try { raw = uni.getStorageSync(CONV_KEY) || '' } catch (e) {}
+				let list = raw
+				if (typeof raw === 'string' && raw) { try { list = JSON.parse(raw) } catch (e) { list = [] } }
+				if (!Array.isArray(list)) list = []
+				this.conversations = list.filter(c => c && c.id && Array.isArray(c.messages)).map(c => ({
+					id: c.id,
+					title: c.title || '新对话',
+					createdAt: c.createdAt || Date.now(),
+					updatedAt: c.updatedAt || c.createdAt || Date.now(),
+					messages: c.messages,
+					state: Object.assign(blankState(), c.state || {})
+				}))
+				let active = ''
+				try { active = uni.getStorageSync(ACTIVE_CONV_KEY) || '' } catch (e) {}
+				const conv = this.conversations.find(c => c.id === active)
+				if (conv) {
+					this.activeConvId = conv.id
+					this.messages = conv.messages
+					this.agentState = conv.state
+					this.$nextTick(() => this.scrollBottom())
+				} else {
+					this.activeConvId = ''
+					this.messages = []
+					this.agentState = blankState()
+				}
+			},
+			saveConversations() {
+				try {
+					uni.setStorageSync(CONV_KEY, JSON.stringify(this.conversations))
+					if (this.activeConvId) uni.setStorageSync(ACTIVE_CONV_KEY, this.activeConvId)
+					else uni.removeStorageSync(ACTIVE_CONV_KEY)
+				} catch (e) {}
+			},
+			ensureConversation(text) {
+				let conv = this.conversations.find(c => c.id === this.activeConvId)
+				if (!conv) {
+					conv = { id: safeId('conv'), title: makeConvTitle(text), createdAt: Date.now(), updatedAt: Date.now(), messages: [], state: blankState() }
+					this.conversations.unshift(conv)
+					this.activeConvId = conv.id
+					this.messages = conv.messages
+					this.agentState = conv.state
+				}
+				if (!conv.title || conv.title === '新对话') conv.title = makeConvTitle(text)
+				return conv
+			},
+			openSidebar() { this.sidebarOpen = true; this.convSearch = '' },
+			newChat() {
+				if (this.sending) { uni.showToast({ title: '铁铁正在回复，请稍候', icon: 'none' }); return }
+				this.sidebarOpen = false
+				this.activeConvId = ''
 				this.messages = []
-				this.agentState = { from: '', to: '', date: '', timePreference: '', preference: [], via: [] }
+				this.agentState = blankState()
 				this.input = ''
+				this.convSearch = ''
 				this.scrollInto = ''
+				try { uni.removeStorageSync(ACTIVE_CONV_KEY) } catch (e) {}
+			},
+			openConversation(c) {
+				if (!c) return
+				if (this.sending) { uni.showToast({ title: '铁铁正在回复，请稍候', icon: 'none' }); return }
+				this.activeConvId = c.id
+				this.messages = c.messages
+				this.agentState = Object.assign(blankState(), c.state || {})
+				this.sidebarOpen = false
+				this.convSearch = ''
+				this.scrollInto = ''
+				try { uni.setStorageSync(ACTIVE_CONV_KEY, c.id) } catch (e) {}
+				this.$nextTick(() => this.scrollBottom())
+			},
+			openConvAction(c) {
+				if (!c) return
+				this.convActionId = c.id
+				this.convActionTitle = c.title || '新对话'
+				this.convActionMode = 'menu'
+				this.showConvAction = true
+			},
+			closeConvAction() { this.showConvAction = false; this.convActionMode = 'menu' },
+			beginRenameAction() {
+				const c = this.conversations.find(x => x.id === this.convActionId)
+				if (!c) { this.closeConvAction(); return }
+				this.showConvAction = false
+				this.renamingId = c.id
+				this.renameText = c.title
+			},
+			finishRename(c) {
+				if (!c || this.renamingId !== c.id) return
+				const t = String(this.renameText || '').trim()
+				if (t) c.title = t.slice(0, 40)
+				this.renamingId = ''
+				this.renameText = ''
+				this.saveConversations()
+			},
+			confirmDeleteAction() {
+				this.deleteConversation(this.convActionId)
+				this.showConvAction = false
+				this.convActionMode = 'menu'
+			},
+			deleteConversation(id) {
+				const i = this.conversations.findIndex(c => c.id === id)
+				if (i < 0) return
+				this.conversations.splice(i, 1)
+				if (this.activeConvId === id) {
+					this.activeConvId = ''
+					this.messages = []
+					this.agentState = blankState()
+					this.scrollInto = ''
+				}
+				this.saveConversations()
+				uni.showToast({ title: '会话已删除', icon: 'none' })
+			},
+			openSidebarAccount() {
+				this.sidebarOpen = false
+				if (!this.auth) { this.login(); return }
+				this.showAccount = true
 			},
 			usePrompt(text) {
 				if (this.sending) return
@@ -378,7 +629,10 @@
 					return
 				}
 				this.input = ''
+				const conv = this.ensureConversation(text)
+				conv.updatedAt = Date.now()
 				this.messages.push({ id: safeId('u'), role: 'user', text, time: timeNow() })
+				this.saveConversations()
 				this.sending = true
 				this.sendingStep = 0
 				this._stepT1 = setTimeout(() => { if (this.sending) this.sendingStep = 1 }, 1200)
@@ -389,6 +643,8 @@
 					if (!token) {
 						this.auth = null
 						this.messages.push({ id: safeId('a'), role: 'assistant', text: '登录已过期，请重新登录铁铁账号。', time: timeNow() })
+						conv.updatedAt = Date.now()
+						this.saveConversations()
 						return
 					}
 					const history = this.messages
@@ -398,10 +654,17 @@
 					const res = await askTietie(history, this.agentState, token)
 					if (!res || res.ok === false) {
 						this.handleAskError(res || {})
+						conv.updatedAt = Date.now()
+						this.saveConversations()
 						return
 					}
 					this.agentState = res.state || this.agentState
+					conv.state = this.agentState
 					this.mergeQuota(res.quota)
+					// 首次成功使用问铁铁 → 解锁铁铁图标
+					if (markAskTietieUsed()) {
+						uni.showToast({ title: '已解锁铁铁图标', icon: 'none' })
+					}
 					const plans = (res.plans || []).slice(0, 3).map((p, i) => this.preparePlan(p, i))
 					this.messages.push({
 						id: safeId('a'),
@@ -411,8 +674,12 @@
 						actions: res.actions || [],
 						time: timeNow()
 					})
+					conv.updatedAt = Date.now()
+					this.saveConversations()
 				} catch (e) {
 					this.messages.push({ id: safeId('a'), role: 'assistant', text: '网络异常', time: timeNow() })
+					conv.updatedAt = Date.now()
+					this.saveConversations()
 				} finally {
 					clearTimeout(this._stepT1)
 					clearTimeout(this._stepT2)
@@ -499,7 +766,11 @@
 				await logoutAuth()
 				this.auth = null
 				this.showAccount = false
+				this.sidebarOpen = false
+				this.activeConvId = ''
 				this.messages = []
+				this.agentState = blankState()
+				this.saveConversations()
 				uni.showToast({ title: '已退出登录', icon: 'none' })
 			},
 
@@ -675,4 +946,57 @@
 	.sheet-btn.danger { color: #d64545; border-bottom: none; }
 	.sheet-btn.danger i { color: #d64545 !important; }
 	.sheet-note { display: block; text-align: center; margin-top: 4px; font-size: 9.5px; color: var(--secondary); opacity: .65; }
+
+	/* ===== 会话侧栏（类似 DeepSeek） ===== */
+	.menu-btn { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,.62); border: 1px solid rgba(255,255,255,.9); color: var(--secondary); font-size: 12px; flex-shrink: 0; margin-right: 1px; }
+	.side-mask { position: fixed; left: 0; right: 0; top: 0; bottom: 0; z-index: 80; background: rgba(15,25,45,.32); display: flex; justify-content: flex-start; }
+	.side { width: 84%; max-width: 328px; height: 100%; box-sizing: border-box; background: var(--card); border-radius: 0 24px 24px 0; padding: 0 14px 12px; display: flex; flex-direction: column; box-shadow: 12px 0 40px rgba(10,20,40,.16); }
+	.side-head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 11px; flex-shrink: 0; }
+	.side-brand { display: flex; align-items: center; gap: 7px; }
+	.side-logo { width: 30px; height: 30px; border-radius: 10px; }
+	.side-brand-name { font-size: 17px; font-weight: 800; color: var(--label); letter-spacing: .2px; }
+	.side-close { width: 30px; height: 30px; border-radius: 50%; background: var(--fill); color: var(--secondary); display: flex; align-items: center; justify-content: center; font-size: 12px; }
+	.side-new-btn { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; margin-bottom: 10px; border-radius: 14px; background: var(--card); border: 1px solid var(--separator); box-shadow: 0 3px 10px rgba(25,45,80,.05); font-size: 13.5px; font-weight: 600; color: var(--label); flex-shrink: 0; }
+	.side-new-icon { width: 24px; height: 24px; border-radius: 50%; background: var(--theme-soft); color: var(--theme-strong); display: flex; align-items: center; justify-content: center; font-size: 10px; }
+	.side-search { display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 10px; margin-bottom: 5px; border-radius: 11px; background: var(--fill); flex-shrink: 0; }
+	.side-search > i { font-size: 11px; color: var(--secondary); }
+	.side-search-input { flex: 1; min-width: 0; height: 36px; font-size: 12.5px; color: var(--label); background: transparent; border: none; outline: none; }
+	.side-search-ph { color: var(--secondary); opacity: .7; }
+	.side-search-clear { font-size: 11px; color: var(--secondary); padding: 4px 2px 4px 5px; }
+	.side-scroll { flex: 1; min-height: 0; margin: 0 -4px; }
+	.side-list { padding: 0 4px 8px; }
+	.conv-group-title { display: block; font-size: 10.5px; color: var(--secondary); font-weight: 500; padding: 11px 7px 5px; }
+	.conv-item { display: flex; align-items: center; gap: 2px; min-height: 38px; padding: 7px 5px 7px 8px; margin-bottom: 1px; border-radius: 10px; color: var(--label); font-size: 13.5px; }
+	.conv-item.active { background: var(--theme-soft); color: var(--theme-strong); font-weight: 600; }
+	.conv-title-wrap { flex: 1; min-width: 0; }
+	.conv-title { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.45; }
+	.conv-more { width: 27px; height: 27px; border-radius: 7px; display: flex; align-items: center; justify-content: center; color: var(--secondary); font-size: 17px; line-height: 1; flex-shrink: 0; }
+	.conv-rename-input { width: 100%; height: 30px; box-sizing: border-box; padding: 0 6px; border: 1px solid var(--theme-border); border-radius: 7px; background: var(--card); color: var(--label); font-size: 13px; outline: none; }
+	.side-empty { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 42px 10px 20px; color: var(--secondary); }
+	.side-empty i { font-size: 26px; opacity: .35; margin-bottom: 3px; }
+	.side-empty-title { font-size: 13px; color: var(--label); font-weight: 600; }
+	.side-empty-sub { font-size: 10.5px; color: var(--secondary); }
+	.side-account { display: flex; align-items: center; gap: 8px; padding: 10px 5px 7px; border-top: 1px solid var(--separator); flex-shrink: 0; }
+	.side-avatar { width: 32px; height: 32px; font-size: 12px; border: none; box-shadow: none; background: var(--theme-soft); color: var(--theme-strong); flex-shrink: 0; }
+	.side-avatar-guest { background: var(--fill); color: var(--secondary); display: flex; align-items: center; justify-content: center; font-size: 12px; }
+	.side-account-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+	.side-account-name { font-size: 12.5px; font-weight: 600; color: var(--label); }
+	.side-account-sub { font-size: 9.5px; color: var(--secondary); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+	.side-account-arrow { font-size: 9px; color: var(--secondary); opacity: .6; }
+	.side-note { display: block; text-align: center; font-size: 9px; color: var(--secondary); opacity: .55; padding-top: 4px; }
+
+	/* 会话操作面板 */
+	.conv-action-mask { position: fixed; left: 0; right: 0; top: 0; bottom: 0; z-index: 110; background: rgba(15,25,45,.38); display: flex; align-items: flex-end; justify-content: center; }
+	.conv-action-sheet { width: 100%; max-width: 560px; background: var(--card); border-radius: 24px 24px 0 0; padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); box-sizing: border-box; box-shadow: 0 -12px 40px rgba(10,20,40,.16); }
+	.conv-action-title { text-align: center; font-size: 11.5px; color: var(--secondary); padding: 0 12px 10px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+	.conv-action-btn { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 10px; border-radius: 12px; font-size: 14px; color: var(--label); }
+	.conv-action-btn i { width: 18px; text-align: center; color: var(--theme-text); font-size: 13px; }
+	.conv-action-btn.danger { color: #d64545; }
+	.conv-action-btn.danger i { color: #d64545; }
+	.conv-action-cancel-full { text-align: center; height: 44px; line-height: 44px; margin-top: 5px; border-radius: 12px; background: var(--fill); color: var(--secondary); font-size: 13px; }
+	.conv-action-confirm { display: block; text-align: center; font-size: 13px; color: var(--label); line-height: 1.6; padding: 6px 10px 14px; }
+	.conv-action-row { display: flex; gap: 10px; }
+	.conv-action-cancel, .conv-action-danger { flex: 1; height: 44px; line-height: 44px; text-align: center; border-radius: 12px; font-size: 13.5px; font-weight: 600; }
+	.conv-action-cancel { background: var(--fill); color: var(--secondary); }
+	.conv-action-danger { background: #d64545; color: #fff; }
 </style>

@@ -33,12 +33,14 @@ const ICON_DEFAULT = 'IconRailKale'
 const ICON_RK = 'IconDefault'
 // 旧版图标（铁路万花筒）
 const ICON_RK_IN_RG = 'IconRkKale'
+// 吉祥物「铁铁」（使用一次问铁铁后解锁）
+const ICON_TIETIE = 'IconTietie'
 
-/** 全部可选图标（含默认），顺序即设置页展示顺序：RailKale → NEXT → 铁路万花筒 */
-const ALL_ICONS: string[] = [ICON_DEFAULT, ICON_RK, ICON_RK_IN_RG]
+/** 全部可选图标（含默认），顺序即设置页展示顺序：RailKale → NEXT → 铁路万花筒 → 铁铁 */
+const ALL_ICONS: string[] = [ICON_DEFAULT, ICON_RK, ICON_RK_IN_RG, ICON_TIETIE]
 
 /** 真正对应 activity-alias 的图标（默认图标没有 alias） */
-const ALIAS_ICONS: string[] = [ICON_RK, ICON_RK_IN_RG]
+const ALIAS_ICONS: string[] = [ICON_RK, ICON_RK_IN_RG, ICON_TIETIE]
 
 // 主 Activity 全名（DCloud 基座固定）
 const MAIN_ACTIVITY = 'io.dcloud.PandoraEntry'
