@@ -9,23 +9,13 @@
 
 		<!-- 通知条：点击查看全文 -->
 
-		<!-- 问铁铁入口：固定在首页左上角，仅此处使用灰色线稿 logo -->
-		<view class="home-ask-wrap">
-			<view class="home-ask-entry" hover-class="home-ask-hover" @tap="goAskTietie">
-				<view class="home-ask-logo-wrap">
+		<!-- 顶部搜索：问铁铁入口只放灰色线稿 logo，与搜索框齐平、在搜索框左侧 -->
+		<view class="search-wrap">
+			<view class="home-search-row">
+				<view class="home-ask-logo-wrap" hover-class="home-ask-hover" @tap="goAskTietie">
 					<image class="home-ask-logo" src="/static/ask-tietie-logo.png" mode="aspectFit" />
 				</view>
-				<view class="home-ask-copy">
-					<text class="home-ask-name">问铁铁</text>
-					<text class="home-ask-sub">行程规划助手</text>
-				</view>
-				<i class="fas fa-arrow-right home-ask-arrow"></i>
-			</view>
-		</view>
-
-		<!-- 顶部搜索框：输入车次或车站，边输入边给候选 -->
-		<view class="search-wrap">
-			<view class="search-section">
+				<view class="search-section">
 				<i class="fas fa-search search-icon"></i>
 				<input
 					class="search-input"
@@ -39,6 +29,7 @@
 				/>
 				<text class="search-cancel" v-if="searchText" @click="clearSearch">✕</text>
 				<view class="search-btn" @click="doSearch">{{ $t('home.search') }}</view>
+				</view>
 			</view>
 
 			<!-- 候选列表：点选直接进对应页面，继续输入则实时刷新 -->
@@ -379,22 +370,17 @@
 	/* 通知条 */
 
 
-	/* ===== 问铁铁入口（首页左上角，灰色线稿） ===== */
-	.home-ask-wrap { display: flex; justify-content: flex-start; padding-top: 12px; }
-	.home-ask-entry { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border-radius: 16px; background: var(--card); border: 1px solid var(--theme-border); box-shadow: 0 2px 10px rgba(30, 50, 90, .05); }
-	.home-ask-hover { opacity: .72; }
-	.home-ask-logo-wrap { width: 40px; height: 40px; border-radius: 13px; background: var(--fill); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-	.home-ask-logo { width: 35px; height: 35px; opacity: .9; }
-	.home-ask-copy { display: flex; flex-direction: column; gap: 1px; }
-	.home-ask-name { font-size: 15px; font-weight: 700; color: var(--label); line-height: 1.25; }
-	.home-ask-sub { font-size: 10px; color: var(--secondary); line-height: 1.3; }
-	.home-ask-arrow { font-size: 9px; color: var(--secondary); opacity: .6; margin-left: 2px; }
+	/* ===== 问铁铁入口：只放 logo，与搜索框齐平、位于搜索框左侧 ===== */
+	.home-search-row { display: flex; align-items: center; gap: 8px; margin: 12px 0 10px; }
+	.home-ask-logo-wrap { width: 48px; height: 48px; border-radius: 15px; background: var(--card); border: 1px solid var(--theme-border); box-shadow: 0 2px 10px rgba(30, 50, 90, .05); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+	.home-ask-logo { width: 41px; height: 41px; opacity: .9; }
+	.home-ask-hover { opacity: .7; }
 
 	.search-wrap { position: relative; z-index: 20; }
 	/* 候选列表 */
 	.suggest {
 		position: absolute;
-		left: 0; right: 0; top: 100%;
+		left: 56px; right: 0; top: 100%;
 		margin-top: 6px;
 		background: var(--card);
 		border-radius: 12px;
@@ -427,7 +413,8 @@
 		display: flex; align-items: center; gap: 10px;
 		background: var(--card);
 		backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
-		border-radius: 12px; padding: 10px 10px 10px 16px; margin: 10px 0 10px;
+		flex: 1; min-width: 0;
+		border-radius: 12px; padding: 10px 10px 10px 16px; margin: 0;
 		box-shadow: 0 1px 3px rgba(0,0,0,0.06);
 		border: 1px solid var(--theme-border);
 	}
