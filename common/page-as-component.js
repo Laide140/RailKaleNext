@@ -29,11 +29,27 @@ export default function pageAsComponent(options) {
 
 	clean.props = { [PAGE_BRIDGE_PROP]: { type: Object, default: () => ({}) }, ...(clean.props || {}) }
 
+	// 作为真正页面打开时：保留 onLoad 只为捕获路由参数（原逻辑在 mounted 里执行）
+	clean.onLoad = function (options) {
+		this.__pageAsComponentOptions = options || {}
+	}
+
 	clean.mounted = function () {
 		if (typeof prevMounted === 'function') prevMounted.call(this)
-		// 模拟 onLoad：把外部传入的参数当作页面参数
+		// 模拟 onLoad：组件模式用 pageOptions，页面模式用 uni 路由参数
 		if (hooks.onLoad) {
-			try { hooks.onLoad.call(this, this[PAGE_BRIDGE_PROP] || {}) } catch (e) { console.warn('[page-as-component] onLoad', e) }
+			let loadOptions = this[PAGE_BRIDGE_PROP]
+			if (!loadOptions || !Object.keys(loadOptions).length) {
+				loadOptions = this.__pageAsComponentOptions || {}
+			}
+			if (!loadOptions || !Object.keys(loadOptions).length) {
+				try {
+					const pages = getCurrentPages()
+					const cur = pages && pages[pages.length - 1]
+					if (cur && cur.options) loadOptions = cur.options
+				} catch (e) {}
+			}
+			try { hooks.onLoad.call(this, loadOptions || {}) } catch (e) { console.warn('[page-as-component] onLoad', e) }
 		}
 		if (hooks.onShow) {
 			try { hooks.onShow.call(this) } catch (e) { console.warn('[page-as-component] onShow', e) }

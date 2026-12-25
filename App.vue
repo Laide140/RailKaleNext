@@ -3,6 +3,7 @@
 	import { updateNavigationTitles, updateTabBarText } from '@/common/i18n.js'
 	// H5 端 oauth-callback 页与 App 端都要用，不能放在条件编译块里
 	import { completeAuth as completeOAuth } from '@/common/raillog-oauth.js'
+	import { completeAuth as completeTietieAuth, isTietieCallback } from '@/common/tietie-oauth.js'
 	// #ifdef APP-PLUS
 	import { syncCurrentIcon } from '@/common/app-icon.js'
 	// #endif
@@ -112,6 +113,25 @@
 	 */
 	async function tryCompleteOAuth(url) {
 		if (oauthBusy) return
+		if (url && isTietieCallback(url)) {
+			oauthBusy = true
+			try {
+				const r = await completeTietieAuth(url)
+				if (r && r.ok) {
+					console.log('[问铁铁] 授权成功:', r.user && r.user.name)
+					uni.$emit('tietie-auth-changed')
+					uni.showToast({ title: '登录成功', icon: 'success' })
+				} else if (r && r.msg) {
+					console.log('[问铁铁] 授权失败:', r.msg)
+					uni.showToast({ title: r.msg, icon: 'none' })
+				}
+			} catch (e) {
+				console.log('[问铁铁] 授权检查失败:', e && e.message)
+			} finally {
+				oauthBusy = false
+			}
+			return
+		}
 		oauthBusy = true
 		try {
 			const r = await completeOAuth(url)

@@ -25,6 +25,7 @@ export const FEATURES = [
 	{ id: 'train-broadcast', labelKey: 'feature.trainBroadcast', icon: 'fa-bullhorn', label: '列车广播', path: 'train-broadcast', group: 'tools' },
 	{ id: 'big-data', labelKey: 'feature.bigData', icon: 'fa-chart-simple', label: '铁路大数据', path: 'big-data', group: 'tools' },
 	{ id: 'operation-share', labelKey: 'feature.operationShare', icon: 'fa-camera-retro', label: '运转分享', path: 'operation-share', group: 'tools' },
+	{ id: 'ask-tietie', labelKey: 'feature.askTietie', icon: 'fa-wand-magic-sparkles', label: '问铁铁', path: 'ask-tietie', group: 'tools' },
 ]
 
 export const SECTIONS = [
@@ -64,7 +65,7 @@ export const SECTIONS = [
 		subtitle: '定位测速、算路器、纪念车票与趣味辅助工具',
 		subtitleKey: 'section.toolsDesc',
 		icon: 'fa-comment-dots',
-		features: ['speed-test', 'route-planner', 'souvenir-ticket', 'train-broadcast', 'big-data', 'operation-share'],
+		features: ['ask-tietie', 'speed-test', 'route-planner', 'souvenir-ticket', 'train-broadcast', 'big-data', 'operation-share'],
 	},
 ]
 

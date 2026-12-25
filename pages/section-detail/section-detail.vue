@@ -1,5 +1,5 @@
 <template>
-	<view class="detail" :style="[themeStyle, { paddingTop: isFullscreen ? '0px' : (statusBarHeight + 56) + 'px' }]">
+	<view class="detail" :class="{ 'is-fullscreen': isFullscreen }" :style="[themeStyle, { paddingTop: isFullscreen ? '0px' : (statusBarHeight + 56) + 'px' }]">
 
 		<!-- 左上角返回箭头：悬浮在功能页之上（自定义导航栏，需避让状态栏） -->
 		<view class="back-wrap" v-if="!isFullscreen" :style="{ top: (statusBarHeight + 8) + 'px' }">
@@ -30,6 +30,7 @@
 				<rk-train-broadcast v-else-if="current.path === 'train-broadcast'" :page-options="pageOptions" />
 				<rk-big-data v-else-if="current.path === 'big-data'" :page-options="pageOptions" />
 				<rk-operation-share v-else-if="current.path === 'operation-share'" :page-options="pageOptions" />
+				<rk-ask-tietie v-else-if="current.path === 'ask-tietie'" :page-options="pageOptions" />
 			</view>
 		</view>
 
@@ -88,6 +89,7 @@
 	import TrainBroadcast from '@/pages/train-broadcast/train-broadcast.vue'
 	import BigData from '@/pages/big-data/big-data.vue'
 	import OperationShare from '@/pages/operation-share/operation-share.vue'
+	import AskTietie from '@/pages/ask-tietie/ask-tietie.vue'
 
 	const COMPONENTS = {
 		'train-query': TrainQuery,
@@ -108,6 +110,7 @@
 		'train-broadcast': TrainBroadcast,
 		'big-data': BigData,
 		'operation-share': OperationShare,
+		'ask-tietie': AskTietie,
 	}
 
 	export default {
@@ -130,6 +133,7 @@
 			'rk-train-broadcast': TrainBroadcast,
 			'rk-big-data': BigData,
 			'rk-operation-share': OperationShare,
+			'rk-ask-tietie': AskTietie,
 		},
 		data() {
 			return {
@@ -149,7 +153,7 @@
 			},
 			/** 雷达等需要独占全屏的功能：隐藏外层返回键与切换条 */
 			isFullscreen() {
-				return this.current.path === 'train-radar'
+				return this.current.path === 'train-radar' || this.current.path === 'ask-tietie'
 			},
 			/** 条目总宽是否超出可用宽度（决定要不要横向滚动） */
 			estimatedWidth() {
@@ -294,6 +298,7 @@
 		overflow: hidden;
 		padding: 0 0 8px;
 	}
+	.detail.is-fullscreen .content { padding-bottom: 0; }
 
 	.feature-host {
 		width: 100%;

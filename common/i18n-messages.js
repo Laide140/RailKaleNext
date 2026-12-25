@@ -348,6 +348,7 @@ export const LANG = {
 		'feature.railNetworkMap': '路网地图',
 		'feature.souvenirTicket': '纪念车票',
 		'feature.operationShare': '运转分享',
+		'feature.askTietie': "问铁铁",
 		'feature.bigData': '铁路大数据',
 
 		// ===== 铁路 / 轨道交通大数据 =====
@@ -804,7 +805,7 @@ export const LANG = {
 		'section.travelDesc': "查询列车车次、时刻表、实时位置、列车雷达与正晚点，以及车组担当",
 		'section.stationDesc': "车站信息、大屏、检票口、交通接驳、车站代码与开售时间",
 		'section.mapDesc': "全国路网可视化，查看线路走向与车次轨迹",
-		'section.toolsDesc': "定位测速、算路器、纪念车票与趣味辅助工具",
+		'section.toolsDesc': "问铁铁 AI 助手、定位测速、算路器、纪念车票与趣味工具",
 		'home.aboutApp': "关于软件",
 		'about.introTitle': "软件介绍",
 		'about.partnersTitle': "合作伙伴",
@@ -1333,6 +1334,7 @@ export const LANG = {
 		'feature.railNetworkMap': 'Network Map',
 		'feature.souvenirTicket': 'Souvenir Ticket',
 		'feature.operationShare': 'Travel Log',
+		'feature.askTietie': "Ask Tietie",
 		'feature.bigData': 'Railway Data',
 
 		// ===== Big data =====
@@ -1789,7 +1791,7 @@ export const LANG = {
 		'section.travelDesc': "Train search, timetables, live position, radar, train status and rolling stock",
 		'section.stationDesc': "Station info, big screen, ticket gates, transit, station codes and sale times",
 		'section.mapDesc': "National network map with line routing and train tracks",
-		'section.toolsDesc': "Speed test, route planner, souvenir tickets and handy utilities",
+		'section.toolsDesc': "Ask Tietie AI assistant, speed test, route planner, souvenir tickets and handy utilities",
 		'home.aboutApp': "About",
 		'about.introTitle': "About this app",
 		'about.partnersTitle': "Partners",

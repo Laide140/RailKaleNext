@@ -54,7 +54,9 @@ const NAV_TITLES = {
 	'/pages/speed-test/speed-test': 'page.speedTest',
 	'/pages/section-detail/section-detail': 'common.features',
 	'/pages/custom-editor/custom-editor': 'page.customEditor',
-	'/pages/big-data/big-data': 'feature.bigData'
+	'/pages/big-data/big-data': 'feature.bigData',
+	'/pages/ask-tietie/ask-tietie': 'feature.askTietie',
+	'/pages/tietie-oauth-callback/tietie-oauth-callback': 'feature.askTietie'
 }
 
 /** 当前语言：'zh' | 'en' */

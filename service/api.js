@@ -1979,6 +1979,43 @@ export function getTrainBroadcastUrl(text, opts = {}) {
 }
 
 /**
+ * 问铁铁 Agent 对话
+ * POST /api/v3/askTietie
+ *
+ * Authorization: Bearer <tietie access_token>
+ * body: { messages, state }
+ * 返回：{ ok, reply, need, state, plans, actions, usage, quota }
+ */
+export function askTietie(messages, state, accessToken) {
+	return new Promise((resolve) => {
+		uni.request({
+			url: NEXT_BASE + '/askTietie',
+			method: 'POST',
+			header: {
+				'content-type': 'application/json',
+				'Authorization': 'Bearer ' + String(accessToken || '')
+			},
+			data: { messages: messages || [], state: state || {} },
+			timeout: 100000,
+			success: (r) => {
+				let d = r.data
+				if (typeof d === 'string') {
+					try { d = JSON.parse(d) } catch (e) { d = null }
+				}
+				if (r.statusCode === 200 && d && d.ok !== false) return resolve(Object.assign({ ok: true }, d))
+				resolve(Object.assign({
+					ok: false,
+					code: (d && d.code) || (r.statusCode === 401 ? 'TIETIE_AUTH_REQUIRED' : 'AI_UNAVAILABLE'),
+					message: (d && (d.message || d.msg)) || '网络异常',
+					statusCode: r.statusCode || 0
+				}, d || {}))
+			},
+			fail: () => resolve({ ok: false, code: 'AI_UNAVAILABLE', message: '网络异常', statusCode: 0 })
+		})
+	})
+}
+
+/**
  * 14. 列车广播 TTS 语音合成 - 百度
  */
 export function getBaiduTtsUrl(text, speed = 5) {
@@ -2013,6 +2050,7 @@ export default {
 	getStationRoute,
 	getStationRouteAll,
 	getStationRouteMulti,
+	askTietie,
 	getLuckyTrain,
 	getUpdateList,
 	getTmism,

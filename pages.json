@@ -249,6 +249,19 @@
             "style": {
                 "navigationBarTitleText": "乘车报告"
             }
+        },
+        {
+            "path": "pages/ask-tietie/ask-tietie",
+            "style": {
+                "navigationStyle": "custom",
+                "navigationBarTitleText": "问铁铁"
+            }
+        },
+        {
+            "path": "pages/tietie-oauth-callback/tietie-oauth-callback",
+            "style": {
+                "navigationBarTitleText": "登录问铁铁"
+            }
         }
     ],
     "globalStyle": {
