@@ -1,5 +1,5 @@
 <template>
-	<view class="broadcast" :class="{ 'source-baidu': source === 'baidu' }" :style="themeStyle">
+	<view class="broadcast" :style="themeStyle">
 
 		<!-- 音源选择 -->
 		<view class="section">
@@ -68,7 +68,7 @@
 	import pageAsComponent from '@/common/page-as-component.js'
 	import { t as $t } from '@/common/i18n.js'
 
-	import { getTrainBroadcastUrl, getBaiduTtsUrl } from '@/service/api.js'
+	import { getTrainBroadcastUrl, getTypedBroadcastUrl } from '@/service/api.js'
 	import SlideTabs from '@/components/slide-tabs/slide-tabs.vue'
 
 	const PRESETS = [
@@ -81,17 +81,23 @@
 		components: { SlideTabs },
 		computed: {
 			sourceItems() {
-				return [{ key: 'xunfei', label: '讯飞' }, { key: 'baidu', label: '百度' }]
+				return [
+					{ key: 'yicheng', label: '易程' },
+					{ key: 'beihai', label: '北海' },
+					{ key: 'jingzhang', label: '京张' },
+					{ key: 'xunfei', label: '广铁（讯飞）' }
+				]
 			},
 			sourceIndex() {
-				return this.source === 'baidu' ? 1 : 0
+				const i = this.sourceItems.findIndex(x => x.key === this.source)
+				return i < 0 ? 0 : i
 			}
 		},
 		data() {
 			return {
 				presets: PRESETS,
 				text: '',
-				source: 'xunfei',
+				source: 'yicheng',
 				isPlaying: false,
 				loading: false,
 				isError: false,
@@ -104,7 +110,10 @@
 		},
 		methods: {
 			onSourceChange(i) {
-				this.source = i === 1 ? 'baidu' : 'xunfei'
+				const item = this.sourceItems[i]
+				if (!item || item.key === this.source) return
+				this.source = item.key
+				if (this.isPlaying) this.stopPlay()
 			},
 
 			selectPreset(item) {
@@ -127,9 +136,10 @@
 				try {
 					this.destroyAudio()
 
+					const content = this.text.trim()
 					const url = this.source === 'xunfei'
-						? getTrainBroadcastUrl(this.text.trim())
-						: getBaiduTtsUrl(this.text.trim())
+						? getTrainBroadcastUrl(content)
+						: getTypedBroadcastUrl(content, this.source)
 
 					const tempPath = await new Promise((resolve, reject) => {
 						uni.downloadFile({

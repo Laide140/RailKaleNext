@@ -1979,6 +1979,15 @@ export function getTrainBroadcastUrl(text, opts = {}) {
 }
 
 /**
+ * 易程 / 北海 / 京张 广播 TTS
+ * GET /api/v3/tts?text=...&type=yicheng|beihai|jingzhang
+ */
+export function getTypedBroadcastUrl(text, type) {
+	const t = String(type || 'yicheng')
+	return NEXT_BASE + '/tts?text=' + encodeURIComponent(String(text || '')) + '&type=' + encodeURIComponent(t) + '&_t=' + Date.now()
+}
+
+/**
  * 问铁铁 Agent 对话
  * POST /api/v3/askTietie
  *
@@ -2088,5 +2097,6 @@ export default {
 	carDiagramUrls,
 	parseStationCode,
 	getTrainBroadcastUrl,
+	getTypedBroadcastUrl,
 	getBaiduTtsUrl
 }
