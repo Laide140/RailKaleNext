@@ -10,7 +10,7 @@
 				:placeholder="$t('train.trainExample2')"
 				@confirm="search"
 			/>
-			<button class="search-btn" @tap="search" :loading="loading">{{ $t('train.queryBtn') }}</button>
+			<app-button class="search-btn" @tap="search" :loading="loading">{{ $t('train.queryBtn') }}</app-button>
 		</view>
 
 		<!-- 查询模式：到达 / 出发 -->

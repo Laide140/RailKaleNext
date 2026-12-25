@@ -70,10 +70,10 @@
 
 		<!-- 开始/停止 -->
 		<view class="control-section">
-			<button class="start-btn" :class="{ recording: recording }" @tap="toggleTrack">
+			<app-button class="start-btn" :class="{ recording: recording }" @tap="toggleTrack">
 				<i class="fas" :class="recording ? 'fa-stop' : 'fa-play'" style="font-size: 20px;"></i>
 				<text>{{ recording ? $t('speed.stop') : $t('speed.start') }}</text>
-			</button>
+			</app-button>
 			<view class="status-row">
 				<view class="status-dot" :class="{ active: recording, error: error }"></view>
 				<text class="status-text" :class="{ error: error }">{{ statusText }}</text>

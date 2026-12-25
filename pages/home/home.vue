@@ -13,7 +13,7 @@
 		<view class="search-wrap">
 			<view class="home-search-row">
 				<view class="home-ask-logo-wrap" hover-class="home-ask-hover" @tap="goAskTietie">
-					<image class="home-ask-logo" src="/static/ask-tietie-logo.png" mode="aspectFit" />
+					<image class="home-ask-logo" :src="askLogoSrc" mode="aspectFit" />
 				</view>
 				<view class="search-section">
 				<i class="fas fa-search search-icon"></i>
@@ -141,6 +141,7 @@
 	import { preselectTrain } from '@/service/api.js'
 	import pkg from '@/package.json'
 	import AppForceUpdate from '@/components/app-force-update/app-force-update.vue'
+	import { tietieLineartSvg } from '@/common/tietie-lineart.js'
 
 	export default {
 		components: { AppForceUpdate },
@@ -157,7 +158,12 @@
 		},
 		computed: {
 			homeLayout() { return this.$store.state.settings.homeLayout },
-			customCards() { return this.$store.state.settings.customCards }
+			customCards() { return this.$store.state.settings.customCards },
+			// 首页左上角：线稿 SVG，按当前主题色着色（其他位置继续用彩色原稿）
+			askLogoSrc() {
+				const svg = tietieLineartSvg(this.themeColor)
+				return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
+			}
 		},
 		methods: {
 			noop() {},

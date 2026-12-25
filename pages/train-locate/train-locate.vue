@@ -4,7 +4,7 @@
 		<view class="search-box">
 			<text class="search-label">{{ $t('train.trainNo') }}</text>
 			<input class="search-input" v-model="train" :placeholder="$t('train.trainExample2')" @confirm="fetchLocation" />
-			<button class="search-btn" @tap="fetchLocation" :loading="loading">{{ $t('train.locate') }}</button>
+			<app-button class="search-btn" @tap="fetchLocation" :loading="loading">{{ $t('train.locate') }}</app-button>
 		</view>
 		<!-- 发车日期：跨天车按发车日区分是哪一趟 -->
 		<view class="date-row">

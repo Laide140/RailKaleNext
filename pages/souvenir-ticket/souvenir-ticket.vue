@@ -149,7 +149,7 @@
 				</view>
 			</view>
 
-			<button class="generate-btn" @tap="generateTicket" :loading="generating"><i class="fas fa-ticket-alt icon-inline"></i>{{ $t('feature.souvenirTicket') }}</button>
+			<app-button class="generate-btn" @tap="generateTicket" :loading="generating"><i class="fas fa-ticket-alt icon-inline"></i>{{ $t('feature.souvenirTicket') }}</app-button>
 
 			<!-- 渲染用画布：本地绘制票面，不上传任何数据 -->
 			<!--
@@ -189,8 +189,8 @@
 					<view class="ticket-bg" :style="ticketBgStyle"></view>
 				</view>
 				<view class="save-hint" @tap="saveTicket">{{ $t('msg.longPressSave') }}</view>
-				<button class="save-btn" @tap="saveTicket" :loading="saving">
-					<i class="fas fa-download icon-inline"></i>{{ $t('msg.saveToAlbum') }}</button>
+				<app-button class="save-btn" @tap="saveTicket" :loading="saving">
+					<i class="fas fa-download icon-inline"></i>{{ $t('msg.saveToAlbum') }}</app-button>
 			</view>
 		</view>
 		<app-toast ref="toast" />

@@ -10,10 +10,10 @@
 				@confirm="search"
 				@input="onInput"
 			/>
-			<button class="search-btn" @tap="search" :loading="loading">
+			<app-button class="search-btn" @tap="search" :loading="loading">
 				<i class="fas fa-search" style="font-size: 16px;"></i>
 				<text>{{ $t('train.query') }}</text>
-			</button>
+			</app-button>
 		</view>
 
 		<!-- 结果 -->

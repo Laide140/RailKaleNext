@@ -4,7 +4,7 @@
 		<view class="search-box">
 			<text class="search-label">{{ $t('train.trainNo') }}</text>
 			<input class="search-input" v-model="train" :placeholder="$t('train.trainExample')" @confirm="fetchLineMap" />
-			<button class="search-btn" @tap="fetchLineMap" :loading="loading">{{ $t('train.viewLine') }}</button>
+			<app-button class="search-btn" @tap="fetchLineMap" :loading="loading">{{ $t('train.viewLine') }}</app-button>
 		</view>
 
 		<view class="loading-state" v-if="loading">

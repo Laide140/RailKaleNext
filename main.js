@@ -15,12 +15,18 @@ import appDatePicker from './components/app-date-picker/app-date-picker.vue'
 import { t, initLocale, navTitleMixin } from './common/i18n.js'
 import updateBar from './components/update-bar/update-bar.vue'
 import amapView from './components/amap-view/amap-view.vue'
+import appButton from './components/app-button/app-button.vue'
+import appSlider from './components/app-slider/app-slider.vue'
+import appWheelPicker from './components/app-wheel-picker/app-wheel-picker.vue'
 Vue.component('app-modal', appModal)
 Vue.component('app-action-sheet', appActionSheet)
 Vue.component('app-toast', appToast)
 Vue.component('app-date-picker', appDatePicker)
 Vue.component('update-bar', updateBar)
 Vue.component('amap-view', amapView)
+Vue.component('app-button', appButton)
+Vue.component('app-slider', appSlider)
+Vue.component('app-wheel-picker', appWheelPicker)
 
 Vue.config.productionTip = false
 Vue.prototype.$store = store

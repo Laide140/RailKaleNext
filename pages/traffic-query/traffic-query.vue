@@ -3,7 +3,7 @@
 
 		<view class="search-box">
 			<input class="search-input" v-model="station" placeholder="请输入车站名称，如：上海虹桥" @confirm="search" />
-			<button class="search-btn" @tap="search" :loading="loading">{{ $t('train.queryBtn') }}</button>
+			<app-button class="search-btn" @tap="search" :loading="loading">{{ $t('train.queryBtn') }}</app-button>
 		</view>
 
 		<view class="loading-state" v-if="loading"><text>{{ $t('msg.querying') }}</text></view>

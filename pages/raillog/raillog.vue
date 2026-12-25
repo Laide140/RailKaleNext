@@ -26,9 +26,9 @@
 				<text class="oauth-title">{{ $t('raillog.oauthTitle') }}</text>
 			</view>
 			<text class="oauth-desc">{{ $t('raillog.oauthDesc') }}</text>
-			<button class="oauth-btn" :disabled="oauthLoading" @tap="startOAuth">
+			<app-button class="oauth-btn" :disabled="oauthLoading" @tap="startOAuth">
 				{{ oauthLoading ? $t('raillog.oauthRunning') : $t('raillog.oauthBtn') }}
-			</button>
+			</app-button>
 			<text class="oauth-note">{{ $t('raillog.oauthNote') }}</text>
 		</view>
 

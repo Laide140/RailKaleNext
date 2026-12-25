@@ -223,12 +223,12 @@
 
 		<!-- 底部按钮 -->
 		<view class="footer" v-if="item && !printing">
-			<button class="main-btn" v-if="!ticketSrc" @tap="printTicket" :loading="loading">
+			<app-button class="main-btn" v-if="!ticketSrc" @tap="printTicket" :loading="loading">
 				<i class="fas fa-print icon-inline"></i> {{ $t('travelTicket.print') }}
-			</button>
-			<button class="main-btn" v-else @tap="saveTicket" :loading="saving">
+			</app-button>
+			<app-button class="main-btn" v-else @tap="saveTicket" :loading="saving">
 				<i class="fas fa-download icon-inline"></i> {{ $t('travelTicket.saved') }}
-			</button>
+			</app-button>
 		</view>
 
 		<app-toast ref="toast" />

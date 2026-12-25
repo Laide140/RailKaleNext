@@ -21,7 +21,7 @@
 					<text class="form-label">{{ $t('travel.date') }}</text>
 					<view class="date-picker" @tap="pickDate">{{ date }}</view>
 				</view>
-				<button class="search-btn" @tap="searchTrains" :loading="loading">{{ $t('train.query') }}</button>
+				<app-button class="search-btn" @tap="searchTrains" :loading="loading">{{ $t('train.query') }}</app-button>
 			</view>
 			<!-- 同城匹配：默认勾选（API 返回同城车次），取消勾选时只保留时刻表含所选两站的车次 -->
 			<view class="city-match-row" @tap="toggleCityMatch">

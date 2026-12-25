@@ -77,7 +77,7 @@
 
 		<!-- 保存 -->
 		<view class="save-bar">
-			<button class="save-btn" @tap="save">{{ $t('settings.saveLayout') }}</button>
+			<app-button class="save-btn" @tap="save">{{ $t('settings.saveLayout') }}</app-button>
 		</view>
 		<app-toast ref="toast" />
 		<app-modal ref="modal" />

@@ -44,7 +44,7 @@
 
 		<!-- 播放状态 -->
 		<view class="play-section">
-			<button class="play-btn" :class="{ playing: isPlaying }" @tap="togglePlay" :disabled="!text.trim() || loading">
+			<app-button class="play-btn" :class="{ playing: isPlaying }" @tap="togglePlay" :disabled="!text.trim() || loading">
 				<template v-if="loading">
 					<i class="fas fa-spinner fa-pulse" style="font-size: 22px;"></i>
 				</template>
@@ -54,7 +54,7 @@
 				<template v-else>
 					<i class="fas fa-play" style="font-size: 22px; margin-left: 3px;"></i>
 				</template>
-			</button>
+			</app-button>
 
 			<view class="play-status" v-if="statusText">
 				<view class="status-dot" :class="{ active: isPlaying, error: isError }"></view>

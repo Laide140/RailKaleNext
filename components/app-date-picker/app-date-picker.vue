@@ -9,17 +9,7 @@
 
 			<!-- 年 / 月 / 日 三列滚轮 -->
 			<view class="ap-body">
-				<picker-view class="ap-view" :value="indexes" :indicator-style="indicatorStyle" @change="onChange">
-					<picker-view-column>
-						<view class="ap-cell" v-for="y in years" :key="y"><text class="ap-cell-text">{{ y }}年</text></view>
-					</picker-view-column>
-					<picker-view-column v-if="fields !== 'year'">
-						<view class="ap-cell" v-for="m in months" :key="m"><text class="ap-cell-text">{{ m }}月</text></view>
-					</picker-view-column>
-					<picker-view-column v-if="fields === 'day'">
-						<view class="ap-cell" v-for="d in days" :key="d"><text class="ap-cell-text">{{ d }}日</text></view>
-					</picker-view-column>
-				</picker-view>
+				<app-wheel-picker :columns="columns" :value="indexes" :indicator-style="indicatorStyle" @change="onChange" />
 			</view>
 		</view>
 	</view>
@@ -64,6 +54,12 @@
 			days() {
 				const total = daysInMonth(this.year, this.month)
 				return Array.from({ length: total }, (_, i) => i + 1)
+			},
+			columns() {
+				const cols = [this.years.map(y => ({ label: y + '年', value: y }))]
+				if (this.fields !== 'year') cols.push(this.months.map(m => ({ label: m + '月', value: m })))
+				if (this.fields === 'day') cols.push(this.days.map(d => ({ label: d + '日', value: d })))
+				return cols
 			},
 			indicatorStyle() {
 				const c = this.themeColor || '#007aff'

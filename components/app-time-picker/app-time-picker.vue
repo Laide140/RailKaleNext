@@ -9,14 +9,7 @@
 
 			<!-- 时 / 分 两列滚轮 -->
 			<view class="tp-body">
-				<picker-view class="tp-view" :value="indexes" :indicator-style="indicatorStyle" @change="onChange">
-					<picker-view-column>
-						<view class="tp-cell" v-for="h in hours" :key="h"><text class="tp-cell-text">{{ pad(h) }} 时</text></view>
-					</picker-view-column>
-					<picker-view-column>
-						<view class="tp-cell" v-for="m in minutes" :key="m"><text class="tp-cell-text">{{ pad(m) }} 分</text></view>
-					</picker-view-column>
-				</picker-view>
+				<app-wheel-picker :columns="columns" :value="indexes" :indicator-style="indicatorStyle" @change="onChange" />
 			</view>
 		</view>
 	</view>
@@ -32,7 +25,7 @@
 	 * 返回 '09:30'；取消返回 ''。
 	 *
 	 * 结构与 app-date-picker 完全一致，只是把年月日换成时分，
-	 * 吸附行为直接复用 picker-view。
+	 * 滚轮复用自绘 app-wheel-picker。
 	 */
 	function pad(n) { return String(n).padStart(2, '0') }
 
@@ -64,6 +57,12 @@
 		computed: {
 			hour() { return this.hours[this.indexes[0]] || 0 },
 			minute() { return this.minutes[this.indexes[1]] || 0 },
+			columns() {
+				return [
+					this.hours.map(h => ({ label: pad(h) + ' 时', value: h })),
+					this.minutes.map(m => ({ label: pad(m) + ' 分', value: m }))
+				]
+			},
 			indicatorStyle() {
 				const c = this.themeColor || '#007aff'
 				return `height: 44px; border-top: 1px solid ${c}; border-bottom: 1px solid ${c};`

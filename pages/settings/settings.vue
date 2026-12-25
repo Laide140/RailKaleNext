@@ -115,19 +115,19 @@
 				<view class="picker-preview-row">
 					<view class="picker-preview" :style="{ backgroundColor: pickerColor }"></view>
 					<input class="hex-input" v-model="hexInput" placeholder="#3B7DD8" @confirm="applyHex" @blur="applyHex" />
-					<button class="picker-confirm" @tap="confirmCustomColor">{{ $t('settings.apply') }}</button>
+					<app-button class="picker-confirm" @tap="confirmCustomColor">{{ $t('settings.apply') }}</app-button>
 				</view>
 				<view class="slider-row">
 					<text class="slider-label">{{ $t('settings.hue') }}</text>
-					<slider :value="hsl.h" :min="0" :max="360" activeColor="#3B7DD8" backgroundColor="#e5e5ea" block-size="20" @change="onHue" @changing="onHue" />
+					<app-slider :value="hsl.h" :min="0" :max="360" activeColor="#3B7DD8" backgroundColor="#e5e5ea" block-size="20" @change="onHue" @changing="onHue" />
 				</view>
 				<view class="slider-row">
 					<text class="slider-label">{{ $t('settings.saturation') }}</text>
-					<slider :value="hsl.s" :min="0" :max="100" activeColor="#3B7DD8" backgroundColor="#e5e5ea" block-size="20" @change="onSat" @changing="onSat" />
+					<app-slider :value="hsl.s" :min="0" :max="100" activeColor="#3B7DD8" backgroundColor="#e5e5ea" block-size="20" @change="onSat" @changing="onSat" />
 				</view>
 				<view class="slider-row">
 					<text class="slider-label">{{ $t('settings.brightness') }}</text>
-					<slider :value="hsl.l" :min="0" :max="100" activeColor="#3B7DD8" backgroundColor="#e5e5ea" block-size="20" @change="onLight" @changing="onLight" />
+					<app-slider :value="hsl.l" :min="0" :max="100" activeColor="#3B7DD8" backgroundColor="#e5e5ea" block-size="20" @change="onLight" @changing="onLight" />
 				</view>
 			</view>
 		</view>
@@ -271,17 +271,17 @@
 
 						<!-- iOS：只有最新版可跳转商店，其余全部不可点击 -->
 						<template v-else-if="iosMode">
-							<button
+							<app-button
 								class="ver-btn"
 								v-if="tagOf(v) === 'new' && verInstallUrl(v)"
 								@tap="jumpStore(v)"
-							>{{ $t('update.store') }}</button>
+							>{{ $t('update.store') }}</app-button>
 							<view class="ver-btn disabled" v-else>{{ $t('update.unsupported') }}</view>
 						</template>
 
 						<!-- Android：新版可安装，旧版只下载 -->
 						<template v-else>
-							<button
+							<app-button
 								class="ver-btn"
 								v-if="verAction(v) !== 'none'"
 								:disabled="verBusy"
@@ -290,7 +290,7 @@
 								<text v-if="verBusy && busyVer === v.ver">{{ busyText }}</text>
 								<text v-else-if="tagOf(v) === 'new'">下载并安装</text>
 								<text v-else>下载安装包</text>
-							</button>
+							</app-button>
 							<view class="ver-btn disabled" v-else>不支持安装</view>
 							<view class="ver-progress" v-if="verBusy && busyVer === v.ver">
 								<view class="ver-progress-bar" :style="{ width: verProgress + '%' }"></view>
@@ -945,7 +945,7 @@
 	}
 	.slider-row { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 	.slider-label { font-size: 12px; color: var(--secondary); width: 30px; flex-shrink: 0; }
-	.slider-row slider { flex: 1; }
+	.slider-row app-slider { flex: 1; min-width: 0; }
 
 	/* ===== Keys ===== */
 	.key-row {

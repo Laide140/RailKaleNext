@@ -321,11 +321,11 @@
 					></textarea>
 					<text class="eval-count">{{ evalText.length }}/1000</text>
 
-					<button
+					<app-button
 						class="eval-submit"
 						:disabled="evalSubmitting || !evalText.trim()"
 						@tap="submitEvaluate"
-					>{{ evalSubmitting ? '提交中…' : '提交评价' }}</button>
+					>{{ evalSubmitting ? '提交中…' : '提交评价' }}</app-button>
 				</view>
 
 				<!-- 已有评价 -->

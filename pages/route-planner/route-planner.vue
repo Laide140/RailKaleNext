@@ -45,7 +45,7 @@
 						placeholder-class="ph"
 					/>
 				</view>
-				<button class="search-btn" :class="{ 'btn-full': isRailgo }" @tap="searchRoute" :loading="loading">{{ $t('train.calcRoute') }}</button>
+				<app-button class="search-btn" :class="{ 'btn-full': isRailgo }" @tap="searchRoute" :loading="loading">{{ $t('train.calcRoute') }}</app-button>
 			</view>
 			<!-- 多途径站 -->
 			<view class="multi-box" v-if="routeMode === 'multi'">
@@ -56,7 +56,7 @@
 					:placeholder="$t('route.multiPlaceholder')"
 					placeholder-class="ph"
 				/>
-				<button class="search-btn multi-btn" @tap="searchRoute" :loading="loading">{{ $t('train.calcRoute') }}</button>
+				<app-button class="search-btn multi-btn" @tap="searchRoute" :loading="loading">{{ $t('train.calcRoute') }}</app-button>
 			</view>
 			<!-- 路径候选模式 -->
 			<view class="candidate-row" v-if="!isRailgo" @tap="allCandidates = !allCandidates">

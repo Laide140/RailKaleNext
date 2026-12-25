@@ -30,7 +30,7 @@
 						<text class="ver-badge new" v-if="v.ver === latestVerCode">{{ $t('settings.versionLatest') }}</text>
 					</view>
 					<text class="ver-log">{{ v.changeLog || $t('settings.versionNoLog') }}</text>
-					<button
+					<app-button
 						class="ver-btn"
 						:class="{ disabled: actionOf(v) === 'none', running: isBusy(v) }"
 						:disabled="actionOf(v) === 'none' || isBusy(v)"
@@ -41,7 +41,7 @@
 						<text v-else-if="actionOf(v) === 'store'">{{ $t('update.store') }}</text>
 						<text v-else-if="actionOf(v) === 'download'">{{ $t('update.download') }}</text>
 						<text v-else>{{ iosMode ? $t('update.iosOnly') : $t('update.unsupported') }}</text>
-					</button>
+					</app-button>
 					<view class="ver-progress" v-if="isBusy(v)">
 						<view class="ver-progress-bar" :style="{ width: progress + '%' }"></view>
 					</view>
@@ -72,13 +72,13 @@
 					<text class="ver-log">{{ v.changeLog || $t('settings.versionNoLog') }}</text>
 					<!-- iOS：旧版一律不可点击 -->
 					<view class="ver-btn disabled" v-if="iosMode">{{ $t('update.iosNoOld') }}</view>
-					<button
+					<app-button
 						class="ver-btn"
 						v-else
 						:class="{ disabled: actionOf(v) === 'none' }"
 						:disabled="actionOf(v) === 'none'"
 						@tap="onAction(v)"
-					>{{ $t('update.download') }}</button>
+					>{{ $t('update.download') }}</app-button>
 				</view>
 			</view>
 

@@ -10,7 +10,7 @@
 				<text class="form-label">{{ $t('station.title') }}</text>
 				<input class="form-input" v-model="telecode" :placeholder="$t('ph.enterStationExample')" />
 			</view>
-			<button class="submit-btn" @tap="fetchGate" :loading="loading">{{ $t('train.query') }}</button>
+			<app-button class="submit-btn" @tap="fetchGate" :loading="loading">{{ $t('train.query') }}</app-button>
 		</view>
 
 		<!-- 结果 -->

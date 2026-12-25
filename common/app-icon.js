@@ -19,7 +19,7 @@ import { switchIcon, getCurrentIcon, getSwitchList } from '@/uni_modules/kale-ic
 
 // 图标定义：id 与插件里的 alias 名一致
 export const APP_ICONS = [
-	// 顺序即设置页展示顺序：RailKale（默认）→ NEXT → 铁路万花筒
+	// 顺序即设置页展示顺序：RailKale（默认）→ NEXT → 铁路万花筒 → 铁铁
 	{ id: 'IconRailKale', name: 'RailKale', desc: '默认图标', img: '/static/icon_rkicon.png' },
 	{ id: 'IconDefault', name: 'NEXT', desc: '早期图标', img: '/static/icon_next.png' },
 	{ id: 'IconRkKale', name: '铁路万花筒', desc: '旧版图标', img: '/static/icon_rk_kale.png' },
@@ -29,12 +29,24 @@ export const APP_ICONS = [
 /** 是否使用过问铁铁（解锁铁铁图标） */
 export const ASK_TIETIE_USED_KEY = 'tietie_used_once'
 
+/** 仅 Android 原生图标切换支持「铁铁」图标解锁 */
+function iconUnlockSupported() {
+	// #ifdef APP-PLUS
+	try { return typeof plus !== 'undefined' && plus.os && plus.os.name === 'Android' } catch (e) { return false }
+	// #endif
+	// #ifndef APP-PLUS
+	return false
+	// #endif
+}
+
 export function hasUsedAskTietie() {
+	if (!iconUnlockSupported()) return false
 	try { return !!uni.getStorageSync(ASK_TIETIE_USED_KEY) } catch (e) { return false }
 }
 
-/** 标记已使用问铁铁；返回是否是第一次解锁 */
+/** 标记已使用问铁铁；返回是否是第一次解锁（H5 / 非 Android 不记录、不提示） */
 export function markAskTietieUsed() {
+	if (!iconUnlockSupported()) return false
 	const first = !hasUsedAskTietie()
 	try { uni.setStorageSync(ASK_TIETIE_USED_KEY, 1) } catch (e) {}
 	return first

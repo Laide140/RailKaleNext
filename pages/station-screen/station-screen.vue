@@ -5,7 +5,7 @@
 		<view class="search-box">
 			<text class="search-label">{{ $t('station.name') }}</text>
 			<input class="search-input" v-model="stationCode" :placeholder="$t('ph.beijingSouth')" @confirm="fetchScreen" />
-			<button class="search-btn" @tap="fetchScreen" :loading="loading">{{ $t('train.queryBtn') }}</button>
+			<app-button class="search-btn" @tap="fetchScreen" :loading="loading">{{ $t('train.queryBtn') }}</app-button>
 		</view>
 
 		<!-- 状态说明 -->

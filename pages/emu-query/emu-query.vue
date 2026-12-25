@@ -24,7 +24,7 @@
 					<text class="search-date-text">{{ shortDate }}</text>
 				</view>
 			</view>
-			<button class="search-btn" @tap="search">{{ $t('train.queryBtn') }}</button>
+			<app-button class="search-btn" @tap="search">{{ $t('train.queryBtn') }}</app-button>
 		</view>
 
 		<view class="loading" v-if="loading"><text>{{ $t('train.querying') }}</text></view>
