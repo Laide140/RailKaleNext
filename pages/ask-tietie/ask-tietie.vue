@@ -161,7 +161,7 @@
 									</view>
 								</view>
 
-								<view class="action-row" v-if="m.actions && m.actions.length">
+								<view class="action-row" v-if="m.actions && m.actions.length && !(m.plans && m.plans.length)">
 									<view class="action-chip" v-for="(a, ai) in m.actions" :key="ai" @tap="runAction(a)" v-if="a.type === 'openRoute'">
 										<i class="fas fa-route"></i><text>查看线路</text><i class="fas fa-chevron-right"></i>
 									</view>
