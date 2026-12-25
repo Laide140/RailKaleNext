@@ -8,7 +8,7 @@
 		<view class="topbar" :style="{ paddingTop: (safeTop + 10) + 'px' }">
 			<view class="brand">
 				<view class="brand-logo-wrap">
-					<image class="brand-logo" src="/static/ask-tietie-logo.png" mode="aspectFit" />
+					<image class="brand-logo" src="/static/ask-tietie-mascot.png" mode="aspectFit" />
 				</view>
 				<view class="brand-text">
 					<text class="brand-name">问铁铁</text>
@@ -38,10 +38,6 @@
 			<view class="scroll-inner">
 				<!-- 空状态 -->
 				<view class="empty" v-if="!messages.length">
-					<view class="eyebrow">
-						<view class="live-dot"></view>
-						<text>RAILKALE · TRAVEL AGENT</text>
-					</view>
 					<view class="hero-title">
 						<text>想去哪，</text>
 						<text class="hero-accent">跟铁铁说一声</text>
@@ -49,7 +45,7 @@
 					<text class="hero-sub">查车次、比线路、看票价、算换乘，一句话帮你安排明白。</text>
 
 					<view class="cap-row">
-						<view class="cap"><i class="fas fa-train"></i><text>实时车次</text></view>
+						<view class="cap"><i class="fas fa-train"></i><text>查车次</text></view>
 						<view class="cap"><i class="fas fa-route"></i><text>线路候选</text></view>
 						<view class="cap"><i class="fas fa-ticket"></i><text>席别票价</text></view>
 					</view>
@@ -57,7 +53,7 @@
 					<!-- 未登录引导 -->
 					<view class="login-card" v-if="!auth" @tap="login">
 						<view class="login-card-logo">
-							<image src="/static/ask-tietie-logo.png" mode="aspectFit" />
+							<image src="/static/ask-tietie-mascot.png" mode="aspectFit" />
 						</view>
 						<view class="login-card-main">
 							<text class="login-card-title">登录铁铁账号，开始问行程</text>
@@ -78,10 +74,6 @@
 						</view>
 					</view>
 
-					<view class="trust-row">
-						<i class="fas fa-shield-halved"></i>
-						<text>车次、时间、票价均来自实时查询</text>
-					</view>
 				</view>
 
 				<!-- 消息列表 -->
@@ -98,7 +90,7 @@
 						<!-- Agent -->
 						<view class="msg-row assistant" v-else :id="'msg-' + m.id">
 							<view class="mini-logo-wrap">
-								<image class="mini-logo" src="/static/ask-tietie-logo.png" mode="aspectFit" />
+								<image class="mini-logo" src="/static/ask-tietie-mascot.png" mode="aspectFit" />
 							</view>
 							<view class="agent-content">
 								<view class="agent-head">
@@ -172,7 +164,7 @@
 
 					<!-- 思考中 -->
 					<view class="msg-row assistant thinking-row" v-if="sending" id="chat-end">
-						<view class="mini-logo-wrap"><image class="mini-logo" src="/static/ask-tietie-logo.png" mode="aspectFit" /></view>
+						<view class="mini-logo-wrap"><image class="mini-logo" src="/static/ask-tietie-mascot.png" mode="aspectFit" /></view>
 						<view class="agent-content">
 							<view class="agent-head"><text class="agent-name">问铁铁</text><text class="agent-time">正在思考</text></view>
 							<view class="thinking-card">
@@ -607,8 +599,6 @@
 
 	/* ===== 空状态 ===== */
 	.empty { padding-top: 22px; }
-	.eyebrow { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: rgba(255,255,255,.65); border: 1px solid rgba(255,255,255,.9); color: var(--theme-strong); font-size: 9px; font-weight: 700; letter-spacing: 1.2px; }
-	.live-dot { width: 6px; height: 6px; border-radius: 50%; background: #19b764; box-shadow: 0 0 0 3px rgba(25,183,100,.12); }
 	.hero-title { margin-top: 15px; font-size: 31px; line-height: 1.3; font-weight: 800; letter-spacing: -1px; color: var(--label); }
 	.hero-accent { color: var(--theme-text); }
 	.hero-sub { display: block; margin-top: 9px; font-size: 13.5px; line-height: 1.65; color: var(--secondary); }
@@ -630,8 +620,6 @@
 	.suggest-icon { width: 32px; height: 32px; border-radius: 11px; background: var(--theme-softer); color: var(--theme-text); display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0; }
 	.suggest-text { flex: 1; font-size: 13.5px; line-height: 1.5; color: var(--label); }
 	.suggest-arrow { font-size: 10px; color: var(--secondary); opacity: .65; }
-	.trust-row { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 20px; color: var(--secondary); font-size: 10.5px; opacity: .8; }
-	.trust-row i { font-size: 10px; }
 
 	/* ===== 消息 ===== */
 	.chat-list { padding-top: 10px; padding-bottom: 6px; }
