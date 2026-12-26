@@ -119,7 +119,7 @@ function ensureMainEnabled(context: Context): void {
 		const cn = new ComponentName(context, MAIN_ACTIVITY)
 		const st = pm.getComponentEnabledSetting(cn).toInt()
 		if (st == STATE_DISABLED || st == STATE_DISABLED_USER) {
-			pm.setComponentEnabledSetting(cn, STATE_ENABLED, DONT_KILL_APP)
+			pm.setComponentEnabledSetting(cn, STATE_ENABLED.toInt(), DONT_KILL_APP.toInt())
 		}
 	} catch (e) {}
 }
