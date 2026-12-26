@@ -484,8 +484,14 @@
 			try { this.safeTop = (uni.getSystemInfoSync().statusBarHeight || 0) } catch (e) {}
 			this._onAuth = () => { this.syncAuth() }
 			uni.$on('tietie-auth-changed', this._onAuth)
+			// App 从后台切回来：重新读本地登录态并刷新额度；不能把瞬时失败当成退出登录
+			this._onAppShow = () => { this.syncAuth() }
+			uni.$on('app-show', this._onAppShow)
 		},
-		onUnload() { try { uni.$off('tietie-auth-changed', this._onAuth) } catch (e) {} },
+		onUnload() {
+			try { uni.$off('tietie-auth-changed', this._onAuth) } catch (e) {}
+			try { uni.$off('app-show', this._onAppShow) } catch (e) {}
+		},
 		onLoad() {
 			this.loadConversations()
 			this.auth = loadAuth()
@@ -498,11 +504,14 @@
 				if (!this.auth) return
 				try {
 					const t = await getAccessToken()
-					if (!t) { this.auth = null; return }
+					// 刷新 token 失败（断网/切屏恢复/服务端瞬时异常）不能直接清空登录态；
+					// 只有本地 auth 真的被清掉（明确 401/退出登录）才显示未登录。
+					if (!t) { this.auth = loadAuth(); return }
 					const a = await refreshProfileAndQuota()
-					if (a) this.auth = a
-					else this.auth = null
-				} catch (e) {}
+					this.auth = a || loadAuth()
+				} catch (e) {
+					this.auth = loadAuth()
+				}
 			},
 			async login() {
 				this.refreshing = true
@@ -686,8 +695,10 @@
 				const code = res.code || ''
 				let text = res.message || '网络异常'
 				if (code === 'TIETIE_AUTH_REQUIRED') {
-					this.auth = null
-					text = '登录已过期，请重新登录铁铁账号。'
+					// 先尝试刷新；若只是瞬时失败，保留登录态，用户可直接重试
+					this.auth = loadAuth()
+					this.syncAuth()
+					text = '登录状态校验失败，请重试；仍不行再重新登录铁铁账号。'
 				} else if (code === 'AI_QUOTA_EXCEEDED') {
 					text = res.message || '今日免费额度已用完，充值后可继续使用'
 				} else if (code === 'AI_UNAVAILABLE' || !code) {
@@ -704,6 +715,7 @@
 			async send() {
 				const text = String(this.input || '').trim()
 				if (!text || this.sending) return
+				if (!this.auth) this.auth = loadAuth()
 				if (!this.auth) {
 					uni.showToast({ title: '请先登录铁铁账号', icon: 'none' })
 					this.login()

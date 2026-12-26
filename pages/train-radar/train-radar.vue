@@ -75,6 +75,7 @@
 		},
 		onUnload() {
 			this._alive = false
+			this.stopLocatePolling()
 		},
 		methods: {
 			/** 返回上一页；无历史时回首页 */
@@ -210,6 +211,33 @@
 							+ ',' + JSON.stringify(res.time || '') + ')')
 					}
 				} catch (e) { console.warn('[雷达] 定位失败: ' + (e && e.message)) }
+				// ③ 每 10 秒刷新一次定位（等上一次请求结束再计时，避免并发堆积）
+				this.startLocatePolling(wv)
+			},
+
+			/** 定时刷新全国列车定位：按请求开始时间每 10 秒一次（串行，不叠加并发） */
+			startLocatePolling(wv, firstDelay = 10000) {
+				this.stopLocatePolling()
+				const schedule = (delay) => {
+					if (!this._alive) return
+					this._radarTimer = setTimeout(async () => {
+						if (!this._alive) return
+						const startedAt = Date.now()
+						try {
+							const res = await this.requestJSON(getApiBase('') + '/allLocate', 90000)
+							if (res && res.trains && this._alive) {
+								this.inject(wv, 'radarBridge.setTrains('
+									+ JSON.stringify(res.trains) + ',' + (res.total || 0)
+									+ ',' + JSON.stringify(res.time || '') + ')')
+							}
+						} catch (e) { console.warn('[雷达] 定时定位失败: ' + (e && e.message)) }
+						if (this._alive) schedule(Math.max(0, 10000 - (Date.now() - startedAt)))
+					}, delay)
+				}
+				schedule(firstDelay)
+			},
+			stopLocatePolling() {
+				if (this._radarTimer) { clearTimeout(this._radarTimer); this._radarTimer = null }
 			},
 
 			/** 路网 GeoJSON 本地缓存（App 端 _doc/radar_geo/{code}.geojson） */

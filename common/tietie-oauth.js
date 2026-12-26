@@ -214,28 +214,47 @@ export async function startAuth() {
 
 /** 用用户资料 / verify 更新本地账号与额度 */
 export async function refreshProfileAndQuota() {
-	const auth = loadAuth()
+	let auth = loadAuth()
 	if (!auth || !auth.accessToken) return null
-	// userinfo
-	try {
+
+	const fetchProfile = async (a) => {
 		const u = await requestJson(TIETIE_BASE + '/oauth/userinfo', {
-			header: { Authorization: 'Bearer ' + auth.accessToken }
+			header: { Authorization: 'Bearer ' + a.accessToken }
 		})
-		if (u.statusCode === 401) { clearAuthLocal(); return null }
 		if (u.data && u.data.sub) {
-			auth.user = {
+			a.user = {
 				sub: u.data.sub,
-				name: u.data.name || auth.user.name || '',
-				username: u.data.preferred_username || auth.user.username || ''
+				name: u.data.name || a.user.name || '',
+				username: u.data.preferred_username || a.user.username || ''
 			}
 		}
-	} catch (e) {}
-	// verify（拿余额 + 每日额度）
-	const v = await requestJson(TIETIE_BASE + '/api/v3/tietie/verify', {
-		method: 'POST',
-		header: { Authorization: 'Bearer ' + auth.accessToken }
-	})
-	if (v.statusCode === 401) { clearAuthLocal(); return null }
+		return u.statusCode || 0
+	}
+	const fetchVerify = async (a) => {
+		return requestJson(TIETIE_BASE + '/api/v3/tietie/verify', {
+			method: 'POST',
+			header: { Authorization: 'Bearer ' + a.accessToken }
+		})
+	}
+
+	let sc = await fetchProfile(auth)
+	if (sc === 401) {
+		// access_token 可能过期：先尝试用 refresh_token 换新，再重试，不直接踢登录
+		const next = await refreshAccessToken()
+		if (!next) return loadAuth()   // 瞬时网络失败：保留本地登录态
+		auth = next
+		sc = await fetchProfile(auth)
+		if (sc === 401) { clearAuthLocal(); return null }
+	}
+
+	let v = await fetchVerify(auth)
+	if (v && v.statusCode === 401) {
+		const next = await refreshAccessToken()
+		if (!next) return loadAuth()
+		auth = next
+		v = await fetchVerify(auth)
+	}
+	if (!v || v.statusCode === 401) { clearAuthLocal(); return null }
 	if (v.data && v.data.ok) {
 		auth.quota = {
 			balanceMicro: v.data.balanceMicro,
@@ -282,23 +301,31 @@ export async function completeAuth(url) {
 	return { ok: true, user: auth.user }
 }
 
-/** 用 refresh_token 换新 token（轮换） */
-export async function refreshAccessToken() {
-	const auth = loadAuth()
-	if (!auth) return null
-	if (!auth.refreshToken) { clearAuthLocal(); return null }
-	const r = await tokenRequest({
-		grant_type: 'refresh_token',
-		refresh_token: auth.refreshToken,
-		client_id: auth.clientId || getClientId()
-	})
-	if (r.statusCode !== 200 || !r.data || !r.data.access_token) {
-		clearAuthLocal()
+/** 用 refresh_token 换新 token（轮换）；同一时刻只允许一个刷新请求 */
+let _refreshPromise = null
+export function refreshAccessToken() {
+	if (_refreshPromise) return _refreshPromise
+	_refreshPromise = (async () => {
+		const auth = loadAuth()
+		if (!auth) return null
+		if (!auth.refreshToken) { clearAuthLocal(); return null }
+		const r = await tokenRequest({
+			grant_type: 'refresh_token',
+			refresh_token: auth.refreshToken,
+			client_id: auth.clientId || getClientId()
+		})
+		if (r && r.statusCode === 200 && r.data && r.data.access_token) {
+			const next = buildAuthFromToken(r.data, auth)
+			saveAuth(next)
+			return next
+		}
+		// 只有服务端明确拒绝时才清登录态；断网、超时、5xx、限流等瞬时错误
+		// 一律保留本地 auth（否则 App 切屏/恢复网络抖动会把用户踢下线）。
+		const sc = Number((r && r.statusCode) || 0)
+		if (sc === 400 || sc === 401) clearAuthLocal()
 		return null
-	}
-	const next = buildAuthFromToken(r.data, auth)
-	saveAuth(next)
-	return next
+	})().finally(() => { _refreshPromise = null })
+	return _refreshPromise
 }
 
 /** 返回可用的 access_token；过期前自动刷新 */
@@ -308,7 +335,10 @@ export async function getAccessToken() {
 	if (!auth.accessToken) return ''
 	if (auth.expiresAt && auth.expiresAt - Date.now() > 30000) return auth.accessToken
 	const next = await refreshAccessToken()
-	return next ? next.accessToken : ''
+	if (next) return next.accessToken
+	// 瞬时刷新失败时不清登录态：沿用现有 token 让请求去试，失败再按 401 处理
+	const cur = loadAuth()
+	return cur && cur.accessToken ? cur.accessToken : ''
 }
 
 export async function logoutAuth() {

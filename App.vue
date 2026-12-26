@@ -184,10 +184,15 @@
 			if (this.$store && this.$store.state.settings) {
 				applyTheme(this.$store.state.settings.themeColor, this.$store.state.settings.themeMode)
 			}
+			// 通知页面：App 已从后台回到前台（问铁铁会据此重新同步登录态）
+			try { uni.$emit('app-show') } catch (e) {}
 			// 从 RailLog 切回来：若存在进行中的授权则尝试取回结果
 			tryCompleteOAuth()
 		},
-		onHide: function() { console.log('App Hide') },
+		onHide: function() {
+			console.log('App Hide')
+			try { uni.$emit('app-hide') } catch (e) {}
+		},
 		globalData: { test: '' }
 	}
 </script>
