@@ -18,6 +18,21 @@
 	let oauthBusy = false
 
 	/**
+	 * 全局回调里的轻提示：优先走当前页面的自绘 app-toast，
+	 * 当前页面没有挂载时最后才退回 uni.showToast。
+	 */
+	function appToast(text, icon) {
+		if (!text) return
+		try {
+			const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
+			const top = pages && pages[pages.length - 1]
+			const vm = top && (top.$vm || top)
+			if (vm && typeof vm.toast === 'function') { vm.toast(text, icon || 'none'); return }
+		} catch (e) {}
+		uni.showToast({ title: String(text), icon: icon || 'none' })
+	}
+
+	/**
 	 * 取本次唤起 App 的 URL
 	 *
 	 * RailLog 授权完成后会回跳 railkale://oauth/callback?code=...&state=...
@@ -120,10 +135,10 @@
 				if (r && r.ok) {
 					console.log('[问铁铁] 授权成功:', r.user && r.user.name)
 					uni.$emit('tietie-auth-changed')
-					uni.showToast({ title: '登录成功', icon: 'success' })
+					appToast('登录成功', 'success')
 				} else if (r && r.msg) {
 					console.log('[问铁铁] 授权失败:', r.msg)
-					uni.showToast({ title: r.msg, icon: 'none' })
+					appToast(r.msg)
 				}
 			} catch (e) {
 				console.log('[问铁铁] 授权检查失败:', e && e.message)
@@ -139,10 +154,10 @@
 			if (r.ok) {
 				console.log('[RailLog] 授权成功:', r.account && r.account.displayName)
 				uni.$emit('raillog-changed')
-				uni.showToast({ title: '绑定成功', icon: 'success' })
+				appToast('绑定成功', 'success')
 			} else if (r.msg) {
 				console.log('[RailLog] 授权失败:', r.msg)
-				uni.showToast({ title: r.msg, icon: 'none' })
+				appToast(r.msg)
 			}
 		} catch (e) {
 			console.log('[RailLog] 授权检查失败:', e && e.message)

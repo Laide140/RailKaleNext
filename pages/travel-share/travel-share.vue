@@ -283,6 +283,7 @@
 			copyLink() {
 				uni.setClipboardData({
 					data: this.shareLink,
+					showToast: false,
 					success: () => this.toast('分享链接已复制')
 				})
 			},
@@ -290,6 +291,7 @@
 				const text = buildShareText(this.payload) + '\n' + this.shareLink
 				uni.setClipboardData({
 					data: text,
+					showToast: false,
 					success: () => this.toast('分享文案已复制')
 				})
 			},
@@ -303,7 +305,7 @@
 					mileageKm: p.mileageKm || '', companyName: p.operator || ''
 				})
 				if (!saved) { this.toast('保存失败，请重试'); return }
-				uni.showToast({ title: '已收进我的运转分享', icon: 'success' })
+				this.toast('已收进我的运转分享', 'success')
 				setTimeout(() => {
 					uni.redirectTo({ url: '/pages/operation-share/operation-share' })
 				}, 500)

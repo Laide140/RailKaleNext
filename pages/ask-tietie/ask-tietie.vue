@@ -348,6 +348,7 @@
 				<text class="sheet-note">额度和余额由 tietie.laide.net.cn 提供</text>
 			</view>
 		</view>
+		<app-toast ref="toast" />
 	</view>
 </template>
 
@@ -517,9 +518,9 @@
 				this.refreshing = true
 				try {
 					const r = await startAuth()
-					if (r && r.ok === false) uni.showToast({ title: r.msg || '无法打开授权页', icon: 'none' })
+					if (r && r.ok === false) this.toast(r.msg || '无法打开授权页')
 				} catch (e) {
-					uni.showToast({ title: '无法打开授权页', icon: 'none' })
+					this.toast('无法打开授权页')
 				} finally { this.refreshing = false }
 			},
 			goBack() {
@@ -577,7 +578,7 @@
 			},
 			openSidebar() { this.sidebarOpen = true; this.convSearch = '' },
 			newChat() {
-				if (this.sending) { uni.showToast({ title: '铁铁正在回复，请稍候', icon: 'none' }); return }
+				if (this.sending) { this.toast('铁铁正在回复，请稍候'); return }
 				this.sidebarOpen = false
 				this.activeConvId = ''
 				this.messages = []
@@ -589,7 +590,7 @@
 			},
 			openConversation(c) {
 				if (!c) return
-				if (this.sending) { uni.showToast({ title: '铁铁正在回复，请稍候', icon: 'none' }); return }
+				if (this.sending) { this.toast('铁铁正在回复，请稍候'); return }
 				this.activeConvId = c.id
 				this.messages = c.messages
 				this.agentState = Object.assign(blankState(), c.state || {})
@@ -638,7 +639,7 @@
 					this.scrollInto = ''
 				}
 				this.saveConversations()
-				uni.showToast({ title: '会话已删除', icon: 'none' })
+				this.toast('会话已删除')
 			},
 			openSidebarAccount() {
 				this.sidebarOpen = false
@@ -717,7 +718,7 @@
 				if (!text || this.sending) return
 				if (!this.auth) this.auth = loadAuth()
 				if (!this.auth) {
-					uni.showToast({ title: '请先登录铁铁账号', icon: 'none' })
+					this.toast('请先登录铁铁账号')
 					this.login()
 					return
 				}
@@ -760,7 +761,7 @@
 					this.mergeQuota(res.quota)
 					// 首次成功使用问铁铁 → 解锁铁铁图标（仅 Android App 生效）
 					if (markAskTietieUsed()) {
-						uni.showToast({ title: '已解锁铁铁图标', icon: 'none' })
+						this.toast('已解锁铁铁图标')
 					}
 					const plans = (res.plans || []).slice(0, 3).map((p, i) => this.preparePlan(p, i))
 					assistant.text = res.reply || assistant.text || (plans.length ? '帮你找到了这几个方案：' : '暂时没查到合适的方案，换个条件试试。')
@@ -836,12 +837,12 @@
 				this.refreshing = true
 				try {
 					const a = await refreshProfileAndQuota()
-					if (a) { this.auth = a; uni.showToast({ title: '额度已刷新', icon: 'none' }) }
-					else { this.auth = null; uni.showToast({ title: '登录已过期', icon: 'none' }) }
+					if (a) { this.auth = a; this.toast('额度已刷新') }
+					else { this.auth = null; this.toast('登录已过期') }
 				} finally { this.refreshing = false }
 			},
 			openCenter() {
-				try { openExternalUrl(TIETIE_ACCOUNT_URL) } catch (e) { uni.showToast({ title: '无法打开账号中心', icon: 'none' }) }
+				try { openExternalUrl(TIETIE_ACCOUNT_URL) } catch (e) { this.toast('无法打开账号中心') }
 			},
 			async logout() {
 				await logoutAuth()
@@ -852,7 +853,7 @@
 				this.messages = []
 				this.agentState = blankState()
 				this.saveConversations()
-				uni.showToast({ title: '已退出登录', icon: 'none' })
+				this.toast('已退出登录')
 			},
 
 		}

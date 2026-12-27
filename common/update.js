@@ -299,6 +299,6 @@ export function openStore(url) {
 		plus.runtime.openURL(url)
 	} catch (e) {
 		// 退回系统浏览器
-		try { uni.setClipboardData({ data: url }) } catch (e2) {}
+		try { uni.setClipboardData({ data: url, showToast: false }) } catch (e2) {}
 	}
 }

@@ -46,6 +46,7 @@
 				</view>
 			</view>
 		</view>
+		<app-toast ref="toast" />
 	</view>
 </template>
 
@@ -99,7 +100,8 @@
 			copyCoord() {
 				uni.setClipboardData({
 					data: this.lng + ',' + this.lat,
-					success: () => uni.showToast({ title: '已复制', icon: 'none' })
+					showToast: false,
+					success: () => this.toast('已复制')
 				})
 			},
 			/** 调起系统地图导航（App 走高德，其他端复制坐标） */
@@ -110,14 +112,15 @@
 					plus.runtime.openURL(
 						'androidamap://viewMap?sourceApplication=railkale&poiname=' + nm +
 						'&lat=' + this.lat + '&lon=' + this.lng + '&dev=0',
-						() => uni.showToast({ title: '未安装高德地图', icon: 'none' })
+						() => this.toast('未安装高德地图')
 					)
 					return
 				} catch (e) {}
 				// #endif
 				uni.setClipboardData({
 					data: this.lng + ',' + this.lat,
-					success: () => uni.showToast({ title: '坐标已复制', icon: 'none' })
+					showToast: false,
+					success: () => this.toast('坐标已复制')
 				})
 			}
 		}

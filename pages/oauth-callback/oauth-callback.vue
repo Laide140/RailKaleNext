@@ -20,6 +20,7 @@
 				<view class="btn" @tap="goBack">{{ $t('oauthCallback.retry') }}</view>
 			</view>
 		</view>
+		<app-toast ref="toast" />
 	</view>
 </template>
 

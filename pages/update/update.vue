@@ -84,6 +84,7 @@
 
 			<text class="foot-tip" v-if="iosMode">iOS 版通过 App Store 分发，只能更新到最新版本：其它版本仅作展示，无法安装。</text>
 		</template>
+		<app-toast ref="toast" />
 	</view>
 </template>
 

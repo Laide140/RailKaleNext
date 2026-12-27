@@ -878,7 +878,7 @@
 								fileEntry.createWriter((writer) => {
 									writer.onwrite = () => {
 										// 交给系统保存面板，让用户选存储位置
-										uni.showModal({
+										this.dialog({
 											title: $t('msg.exportDone'),
 											content: $t('msg.fileGenerated', { path: fileEntry.fullPath }),
 											showCancel: false

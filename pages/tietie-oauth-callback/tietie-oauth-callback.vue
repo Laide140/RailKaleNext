@@ -18,6 +18,7 @@
 				<view class="btn" @tap="goAsk">返回问铁铁</view>
 			</view>
 		</view>
+		<app-toast ref="toast" />
 	</view>
 </template>
 
