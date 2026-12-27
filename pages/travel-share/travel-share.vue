@@ -37,19 +37,13 @@
 				<view class="poster-map" v-if="payload.route">
 					<view class="line-map-head">
 						<text class="line-map-title">列车线路图</text>
-						<text class="line-map-count">{{ routeStations.length }} 站</text>
+						<text class="line-map-count" v-if="routeStations.length">{{ routeStations.length }} 站</text>
 					</view>
-					<view class="line-map">
-						<view class="line-row" v-for="(st, si) in lineMapRows" :key="si">
-							<view class="line-rail">
-								<view class="line-dot" :class="{ start: st.start, end: st.end, ellipsis: st.ellipsis }"></view>
-								<view class="line-seg" v-if="si < lineMapRows.length - 1"></view>
-							</view>
-							<view class="line-body">
-								<text class="line-name" :class="{ ellipsis: st.ellipsis }">{{ st.name }}</text>
-								<text class="line-rank" v-if="st.rank">{{ st.rank }}</text>
-							</view>
-						</view>
+					<view class="poster-map-img-wrap" v-if="mapUrl">
+						<image class="poster-map-img" :src="mapUrl" mode="widthFix" />
+					</view>
+					<view class="poster-map-empty" v-else>
+						<text>{{ routeLoaded ? '线路图暂不可用' : '线路图加载中…' }}</text>
 					</view>
 				</view>
 
@@ -138,11 +132,11 @@
 	import {
 		SHARE_REQUIRED, availableOptions, defaultSelection, buildSharePayload,
 		buildShareText, buildShareLink, decodeSharePayload, payloadToItem,
-		selectionFromPayload, shareDisplay, extractMapLineStations, buildLineMapRows
+		selectionFromPayload, shareDisplay, extractMapLineStations
 	} from '@/common/travel-share.js'
 	import { renderSharePoster, SHARE_POSTER_SIZE } from '@/common/travel-share-poster.js'
 	import { getTravel, addTravel } from '@/common/travel.js'
-	import { getMapLine } from '@/service/api.js'
+	import { getMapLine, getAmapStaticMap } from '@/service/api.js'
 
 	export default {
 		data() {
@@ -151,6 +145,8 @@
 				sharedMode: false,
 				selected: {},
 				routeStations: [],
+				mapUrl: '',
+				routeLoaded: false,
 				requiredFields: SHARE_REQUIRED,
 				saving: false,
 				savedSrc: '',
@@ -162,11 +158,6 @@
 			payload() { return buildSharePayload(this.item, this.selected) },
 			display() { return shareDisplay(this.payload) },
 			shareLink() { return buildShareLink(this.payload) },
-
-			lineMapRows() {
-				const list = this.routeStations.length ? this.routeStations : [this.payload.start, this.payload.end].filter(Boolean)
-				return buildLineMapRows(list)
-			}
 		},
 		onLoad(options) {
 			const o = options || {}
@@ -203,14 +194,41 @@
 				const item = this.item
 				if (!item) return
 				let stations = []
+				let mapUrl = ''
 				if (item.train) {
 					try {
 						const res = await getMapLine(String(item.train).trim().toUpperCase())
 						stations = extractMapLineStations(res)
+						const data = res && res.success ? res.data : ((res && res.data) || res)
+						mapUrl = this.buildRouteMapUrl(data)
 					} catch (e) {}
 				}
 				if (stations.length < 2) stations = [item.start, item.end].filter(Boolean)
 				this.routeStations = stations
+				this.mapUrl = mapUrl
+				this.routeLoaded = true
+			},
+			/** mapLine 轨迹 + 高德静态地图（与线路图页「运行线路」一致） */
+			buildRouteMapUrl(data) {
+				if (!data || !Array.isArray(data.stations) || !data.train) return ''
+				const markers = data.stations.map(st => {
+					const c = st && Object.values(st)[0]
+					return Array.isArray(c) && c.length >= 2 ? c.join(',') : ''
+				}).filter(Boolean).join(';')
+				const segs = Object.entries(data.train).sort((a, b) => (a[1].index || 0) - (b[1].index || 0))
+				const pts = []
+				segs.forEach(([, seg]) => {
+					if (seg && Array.isArray(seg.line)) seg.line.forEach(p => {
+						if (Array.isArray(p) && p.length >= 2) pts.push(p.join(','))
+					})
+				})
+				if (!markers || pts.length < 2) return ''
+				let hex = String(this.themeColor || '#3377FF').replace('#', '')
+				if (hex.length === 3) hex = hex.split('').map(c => c + c).join('')
+				if (!/^[0-9a-fA-F]{6}$/.test(hex)) hex = '3377FF'
+				const markerStyle = 'mid,0xDD3333,0:' + markers
+				const pathStyle = '3,0x' + hex.toUpperCase() + ',0.85,,:' + pts.join(';')
+				return getAmapStaticMap('600*320', markerStyle, pathStyle)
 			},
 			toggleOption(key) {
 				if (this.sharedMode) return
@@ -229,6 +247,7 @@
 					const src = await renderSharePoster({
 						payload: this.payload,
 						stationNames: this.routeStations,
+						mapUrl: this.payload.route ? this.mapUrl : '',
 						themeColor: this.themeColor
 					}, this)
 					this.savedSrc = src
@@ -335,6 +354,9 @@
 	.line-map-head { display: flex; align-items: center; justify-content: space-between; padding: 0 3px 3px; }
 	.line-map-title { font-size: 10px; font-weight: 700; color: var(--theme-text); }
 	.line-map-count { font-size: 9px; color: var(--theme-text); opacity: .65; }
+	.poster-map-img-wrap { margin-top: 4px; border-radius: 11px; overflow: hidden; background: #eef3fb; line-height: 0; }
+	.poster-map-img { display: block; width: 100%; }
+	.poster-map-empty { height: 96px; display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--secondary); }
 	.line-map { display: flex; flex-direction: column; }
 	.line-row { display: flex; min-height: 25px; }
 	.line-rail { width: 18px; display: flex; flex-direction: column; align-items: center; flex-shrink: 0; }

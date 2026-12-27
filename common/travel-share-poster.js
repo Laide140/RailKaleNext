@@ -14,11 +14,11 @@ function lineMapRowsOf(payload, stationNames) {
 function lineMapBlockHeight(rows) { return 42 + rows.length * 24 + 10 }
 
 /** 按已选择内容计算海报高度（避免只有必选字段时下半张空白） */
-export function getSharePosterHeight(payload, stationNames) {
+export function getSharePosterHeight(payload, stationNames, hasMap) {
 	const p = payload || {}
 	const d = shareDisplay(p)
 	let y = 240
-	if (p.route) y += lineMapBlockHeight(lineMapRowsOf(p, stationNames)) + 14
+	if (p.route) y += (hasMap ? 233 : lineMapBlockHeight(lineMapRowsOf(p, stationNames))) + 14
 	if (d.metaRows.length) y += Math.ceil(d.metaRows.length / 2) * 47 + 8
 	if (d.note) {
 		const lines = wrapText(d.note, 13, 334).slice(0, 4)
@@ -111,7 +111,8 @@ function wrapText(s, size, maxWidth) {
 /** Draw the poster onto a canvas 2D-like context, logical coordinates 450×820. */
 export function drawSharePoster(ctx, opts) {
 	const payload = (opts && opts.payload) || {}
-	const H = getSharePosterHeight(payload, opts && opts.stationNames)
+	const hasMap = !!(opts && opts.mapImage)
+	const H = getSharePosterHeight(payload, opts && opts.stationNames, hasMap)
 	const theme = (opts && opts.themeColor) || '#3B7DD8'
 	const d = shareDisplay(payload)
 
@@ -157,8 +158,16 @@ export function drawSharePoster(ctx, opts) {
 	}
 
 	let y = 240
-	// train line map (station diagram)
-	if (payload.route) {
+	// train route map: mapLine + AMap static map; station-list fallback if map unavailable
+	if (payload.route && hasMap) {
+		const rh = 233
+		fillRound(ctx, 38, y, 374, rh, 18, mix(theme, '#FFFFFF', 0.94))
+		text(ctx, '列车线路图', 54, y + 23, 10, theme, { weight: 'bold' })
+		const stations = (opts && opts.stationNames) || []
+		text(ctx, (stations.length || '') + (stations.length ? ' 站' : ''), 397, y + 23, 9, theme, { align: 'right' })
+		try { ctx.drawImage(opts.mapImage, 48, y + 34, 354, 189) } catch (e) {}
+		y += rh + 14
+	} else if (payload.route) {
 		const stations = (opts && opts.stationNames && opts.stationNames.length)
 			? opts.stationNames
 			: [payload.start, payload.end].filter(Boolean)
@@ -229,22 +238,46 @@ export function drawSharePoster(ctx, opts) {
 /** Render to dataURL (H5) or temp file path (App). */
 export async function renderSharePoster(opts, vm) {
 	// #ifdef H5
+	let mapImage = null
+	if (opts && opts.payload && opts.payload.route && opts.mapUrl) {
+		try {
+			mapImage = await new Promise((resolve, reject) => {
+				const img = new Image()
+				img.crossOrigin = 'anonymous'
+				img.onload = () => resolve(img)
+				img.onerror = () => reject(new Error('map load failed'))
+				img.src = opts.mapUrl
+			})
+		} catch (e) { mapImage = null }
+	}
 	const scale = 2
-	const H = getSharePosterHeight(opts && opts.payload, opts && opts.stationNames)
+	const H = getSharePosterHeight(opts && opts.payload, opts && opts.stationNames, !!mapImage)
 	const canvas = document.createElement('canvas')
 	canvas.width = W * scale
 	canvas.height = H * scale
 	const ctx = canvas.getContext('2d')
 	ctx.scale(scale, scale)
-	drawSharePoster(ctx, opts)
+	drawSharePoster(ctx, mapImage ? Object.assign({}, opts, { mapImage }) : opts)
 	return canvas.toDataURL('image/jpeg', 0.9)
 	// #endif
 
 	// #ifndef H5
+	let mapImage = null
+	if (opts && opts.payload && opts.payload.route && opts.mapUrl) {
+		try {
+			mapImage = await new Promise((resolve, reject) => {
+				uni.downloadFile({
+					url: opts.mapUrl,
+					success: (r) => { if (r.statusCode === 200 && r.tempFilePath) resolve(r.tempFilePath); else reject(new Error('map download failed')) },
+					fail: reject
+				})
+			})
+		} catch (e) { mapImage = null }
+	}
 	const useVm = vm || (() => { try { const p = getCurrentPages(); const g = p[p.length - 1]; return g && (g.$vm || g) } catch (e) { return null } })()
-	const H = getSharePosterHeight(opts && opts.payload, opts && opts.stationNames)
+	const H = getSharePosterHeight(opts && opts.payload, opts && opts.stationNames, !!mapImage)
 	const ctx = uni.createCanvasContext('sharePosterCanvas', useVm)
-	drawSharePoster(ctx, opts)
+	drawSharePoster(ctx, mapImage ? Object.assign({}, opts, { mapImage }) : opts)
 	await new Promise((resolve) => {
 		let done = false
 		const finish = () => { if (done) return; done = true; clearTimeout(timer); resolve() }
