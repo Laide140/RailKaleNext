@@ -2,8 +2,8 @@
     "name" : "RailKale",
     "appid" : "__UNI__EEC2081",
     "description" : "RailKale - 全面的铁路信息查询App",
-    "versionName" : "1.3.0",
-    "versionCode" : 1300,
+    "versionName" : "1.3.1",
+    "versionCode" : 1310,
     "transformPx" : false,
     "app-plus" : {
         "canvases" : [
