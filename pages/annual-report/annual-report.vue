@@ -22,7 +22,7 @@
 			<view class="splash-arrow" @tap="enterReport">
 				<i class="fas fa-arrow-right"></i>
 			</view>
-			<text class="splash-only">仅展示一次</text>
+			<text class="splash-only">搜索“年度报告”可再次打开</text>
 		</view>
 
 		<!-- ================= 走马灯报告 ================= -->
@@ -548,7 +548,7 @@
 		70% { box-shadow: 0 0 0 16px rgba(246,200,95,0), 0 10px 30px rgba(0,0,0,.35); }
 		100% { box-shadow: 0 0 0 0 rgba(246,200,95,0), 0 10px 30px rgba(0,0,0,.35); }
 	}
-	.splash-only { position: absolute; z-index: 3; right: 38px; bottom: calc(108px + env(safe-area-inset-bottom)); font-size: 9px; letter-spacing: 1px; color: rgba(248,250,252,.35); }
+	.splash-only { position: absolute; z-index: 3; right: 26px; bottom: calc(108px + env(safe-area-inset-bottom)); font-size: 10px; letter-spacing: .3px; color: rgba(248,250,252,.42); }
 
 	/* ================= 走马灯 ================= */
 	.report { width: 100%; max-width: 520px; margin: 0 auto; flex: 1; min-height: 0; display: flex; flex-direction: column; }

@@ -153,7 +153,7 @@
 	import pkg from '@/package.json'
 	import AppForceUpdate from '@/components/app-force-update/app-force-update.vue'
 	import { tietieLineartSvg } from '@/common/tietie-lineart.js'
-	import { getAuthoritativeNow, getAnnualTimeState } from '@/common/authoritative-time.js'
+	import { getAuthoritativeNow, getAnnualTimeState, ANNUAL_WINDOWS } from '@/common/authoritative-time.js'
 	import { isAnnualSplashSeen, markAnnualSplashSeen } from '@/common/annual-report.js'
 
 	export default {
@@ -206,6 +206,19 @@
 			goAnnualReport() {
 				uni.navigateTo({ url: '/pages/trip-report/trip-report?year=2026' })
 			},
+			/** 搜索「年度报告」再次打开：2027-01-01 00:00 前提示活动未开放 */
+			async openAnnualFromSearch() {
+				try {
+					const now = await getAuthoritativeNow()
+					if (!now || now.ms < ANNUAL_WINDOWS.splashStart) {
+						this.toast('活动未开放')
+						return
+					}
+					uni.navigateTo({ url: '/pages/annual-report/annual-report?mode=report' })
+				} catch (e) {
+					this.toast('活动未开放')
+				}
+			},
 			goAskTietie() {
 				uni.navigateTo({ url: '/pages/ask-tietie/ask-tietie' })
 			},
@@ -239,6 +252,15 @@
 			async buildSuggestions(kw) {
 				const seq = ++this.searchSeq
 				const out = []
+
+				// 年度报告：搜索「年度报告」出现专用候选（点击/回车都走年度报告入口 + 时间门禁）
+				if (String(kw || '').indexOf('年度报告') >= 0) {
+					out.push({
+						kind: 'annual',
+						value: '2026 年度报告',
+						meta: '查看这一年的铁路记忆'
+					})
+				}
 
 				// 车站：本地车站表前缀/包含匹配，最多 5 条
 				try {
@@ -292,16 +314,22 @@
 			kindIcon(kind) {
 				if (kind === 'station') return 'fa-location-dot'
 				if (kind === 'freight') return 'fa-box'
+				if (kind === 'annual') return 'fa-star'
 				return 'fa-train'
 			},
 			/** 候选类型 → 右侧标签 */
 			kindLabel(kind) {
 				if (kind === 'station') return '车站'
 				if (kind === 'freight') return '货运'
+				if (kind === 'annual') return '年度报告'
 				return '车次'
 			},
 			pickSuggestion(it) {
 				this.showSuggest = false
+				if (it.kind === 'annual') {
+					this.openAnnualFromSearch()
+					return
+				}
 				if (it.kind === 'freight') {
 					// 跳车站页展示货运卡片（带 kind 区分，避免同名客运站先命中）
 					uni.navigateTo({
@@ -328,6 +356,11 @@
 				let q = String(this.searchText || '').trim()
 				if (!q) {
 					this.toast($t('msg.enterTrainOrStation'))
+					return
+				}
+				if (q.indexOf('年度报告') >= 0) {
+					this.hideSuggest()
+					this.openAnnualFromSearch()
 					return
 				}
 				// 自动剔除末尾的「站」字（北京南站 → 北京南）
