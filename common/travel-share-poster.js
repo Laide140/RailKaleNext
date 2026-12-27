@@ -2,17 +2,23 @@
  * 行程分享海报渲染（H5 原生 canvas / App uni canvas）
  * 只接收分享载荷（已按用户勾选白名单裁剪过的字段），不会接触证件号/票码。
  */
-import { shareDisplay, projectRoute } from './travel-share.js'
+import { shareDisplay, buildLineMapRows } from './travel-share.js'
 
 export const SHARE_POSTER_SIZE = { width: 450, height: 820 }
 const W = SHARE_POSTER_SIZE.width
 
+function lineMapRowsOf(payload, stationNames) {
+	const list = (stationNames && stationNames.length) ? stationNames : [(payload && payload.start) || '', (payload && payload.end) || ''].filter(Boolean)
+	return buildLineMapRows(list)
+}
+function lineMapBlockHeight(rows) { return 42 + rows.length * 24 + 10 }
+
 /** 按已选择内容计算海报高度（避免只有必选字段时下半张空白） */
-export function getSharePosterHeight(payload) {
+export function getSharePosterHeight(payload, stationNames) {
 	const p = payload || {}
 	const d = shareDisplay(p)
 	let y = 240
-	if (p.route) y += 146
+	if (p.route) y += lineMapBlockHeight(lineMapRowsOf(p, stationNames)) + 14
 	if (d.metaRows.length) y += Math.ceil(d.metaRows.length / 2) * 47 + 8
 	if (d.note) {
 		const lines = wrapText(d.note, 13, 334).slice(0, 4)
@@ -105,10 +111,9 @@ function wrapText(s, size, maxWidth) {
 /** Draw the poster onto a canvas 2D-like context, logical coordinates 450×820. */
 export function drawSharePoster(ctx, opts) {
 	const payload = (opts && opts.payload) || {}
-	const H = getSharePosterHeight(payload)
+	const H = getSharePosterHeight(payload, opts && opts.stationNames)
 	const theme = (opts && opts.themeColor) || '#3B7DD8'
 	const d = shareDisplay(payload)
-	const routePoints = (opts && opts.routePoints) || []
 
 	// background + card
 	setFill(ctx, mix(theme, '#FFFFFF', 0.9))
@@ -152,38 +157,37 @@ export function drawSharePoster(ctx, opts) {
 	}
 
 	let y = 240
-	// route block
+	// train line map (station diagram)
 	if (payload.route) {
-		const rh = 132
+		const stations = (opts && opts.stationNames && opts.stationNames.length)
+			? opts.stationNames
+			: [payload.start, payload.end].filter(Boolean)
+		const rows = buildLineMapRows(stations)
+		const rh = lineMapBlockHeight(rows)
 		fillRound(ctx, 38, y, 374, rh, 18, mix(theme, '#FFFFFF', 0.94))
-		text(ctx, '路线轨迹', 54, y + 22, 10, theme, { weight: 'bold' })
-		const box = { x: 54, y: y + 34, w: 342, h: 82 }
-		const pts = projectRoute(routePoints, box.w, box.h, 8)
-		if (pts.length > 1) {
-			const path = () => {
-				ctx.beginPath()
-				pts.forEach((p, i) => { if (i === 0) ctx.moveTo(box.x + p.x, box.y + p.y); else ctx.lineTo(box.x + p.x, box.y + p.y) })
+		text(ctx, '列车线路图', 54, y + 23, 10, theme, { weight: 'bold' })
+		text(ctx, (stations.length || rows.length) + ' 站', 397, y + 23, 9, theme, { align: 'right' })
+		rows.forEach((row, i) => {
+			const cx = 63
+			const cy = y + 44 + i * 24
+			if (i < rows.length - 1) {
+				try {
+					setStroke(ctx, mix(theme, '#FFFFFF', 0.55), 2)
+					ctx.beginPath(); ctx.moveTo(cx, cy + 4); ctx.lineTo(cx, cy + 20); ctx.stroke()
+				} catch (e) {}
 			}
 			try {
-				path(); setStroke(ctx, '#FFFFFF', 7); ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke()
+				const rad = row.start ? 5.5 : (row.end ? 5 : (row.ellipsis ? 2.5 : 3.5))
+				ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2)
+				setFill(ctx, row.end ? '#101828' : theme); ctx.fill()
+				if (row.start) {
+					ctx.beginPath(); ctx.arc(cx, cy, 8, 0, Math.PI * 2)
+					setStroke(ctx, mix(theme, '#FFFFFF', 0.72), 2); ctx.stroke()
+				}
 			} catch (e) {}
-			try {
-				path(); setStroke(ctx, theme, 3); ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke()
-			} catch (e) {}
-			const a = pts[0], b = pts[pts.length - 1]
-			ctx.beginPath(); ctx.arc(box.x + a.x, box.y + a.y, 5, 0, Math.PI * 2); setFill(ctx, theme); ctx.fill()
-			ctx.beginPath(); ctx.arc(box.x + a.x, box.y + a.y, 9, 0, Math.PI * 2); setStroke(ctx, '#FFFFFF', 2); ctx.stroke()
-			ctx.beginPath(); ctx.arc(box.x + b.x, box.y + b.y, 6, 0, Math.PI * 2); setFill(ctx, '#101828'); ctx.fill()
-		} else {
-			// fallback: simple two-point route
-			const a = { x: box.x + 22, y: box.y + box.h * 0.6 }, b = { x: box.x + box.w - 22, y: box.y + box.h * 0.35 }
-			try {
-				ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.quadraticCurveTo((a.x + b.x) / 2, box.y + 2, b.x, b.y)
-				setStroke(ctx, theme, 3); ctx.lineCap = 'round'; ctx.stroke()
-			} catch (e) {}
-			ctx.beginPath(); ctx.arc(a.x, a.y, 5, 0, Math.PI * 2); setFill(ctx, theme); ctx.fill()
-			ctx.beginPath(); ctx.arc(b.x, b.y, 6, 0, Math.PI * 2); setFill(ctx, '#101828'); ctx.fill()
-		}
+			text(ctx, row.name, 80, cy + 4, row.ellipsis ? 10 : 12, row.ellipsis ? '#667085' : '#1D2939', { weight: row.ellipsis ? '' : 'bold' })
+			if (row.rank) text(ctx, row.rank, 397, cy + 4, 9, '#98A2B3', { align: 'right' })
+		})
 		y += rh + 14
 	}
 
@@ -226,7 +230,7 @@ export function drawSharePoster(ctx, opts) {
 export async function renderSharePoster(opts, vm) {
 	// #ifdef H5
 	const scale = 2
-	const H = getSharePosterHeight(opts && opts.payload)
+	const H = getSharePosterHeight(opts && opts.payload, opts && opts.stationNames)
 	const canvas = document.createElement('canvas')
 	canvas.width = W * scale
 	canvas.height = H * scale
@@ -238,7 +242,7 @@ export async function renderSharePoster(opts, vm) {
 
 	// #ifndef H5
 	const useVm = vm || (() => { try { const p = getCurrentPages(); const g = p[p.length - 1]; return g && (g.$vm || g) } catch (e) { return null } })()
-	const H = getSharePosterHeight(opts && opts.payload)
+	const H = getSharePosterHeight(opts && opts.payload, opts && opts.stationNames)
 	const ctx = uni.createCanvasContext('sharePosterCanvas', useVm)
 	drawSharePoster(ctx, opts)
 	await new Promise((resolve) => {

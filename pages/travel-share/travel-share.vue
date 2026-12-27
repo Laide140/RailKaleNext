@@ -35,8 +35,22 @@
 				</view>
 
 				<view class="poster-map" v-if="payload.route">
-					<text class="poster-map-label">路线轨迹</text>
-					<image class="poster-route-svg" :src="routeSvgSrc" mode="widthFix" />
+					<view class="line-map-head">
+						<text class="line-map-title">列车线路图</text>
+						<text class="line-map-count">{{ routeStations.length }} 站</text>
+					</view>
+					<view class="line-map">
+						<view class="line-row" v-for="(st, si) in lineMapRows" :key="si">
+							<view class="line-rail">
+								<view class="line-dot" :class="{ start: st.start, end: st.end, ellipsis: st.ellipsis }"></view>
+								<view class="line-seg" v-if="si < lineMapRows.length - 1"></view>
+							</view>
+							<view class="line-body">
+								<text class="line-name" :class="{ ellipsis: st.ellipsis }">{{ st.name }}</text>
+								<text class="line-rank" v-if="st.rank">{{ st.rank }}</text>
+							</view>
+						</view>
+					</view>
 				</view>
 
 				<view class="poster-meta" v-if="display.metaRows.length">
@@ -124,7 +138,7 @@
 	import {
 		SHARE_REQUIRED, availableOptions, defaultSelection, buildSharePayload,
 		buildShareText, buildShareLink, decodeSharePayload, payloadToItem,
-		selectionFromPayload, shareDisplay, projectRoute, extractMapLinePoints, gpsRoutePoints
+		selectionFromPayload, shareDisplay, extractMapLineStations, buildLineMapRows
 	} from '@/common/travel-share.js'
 	import { renderSharePoster, SHARE_POSTER_SIZE } from '@/common/travel-share-poster.js'
 	import { getTravel, addTravel } from '@/common/travel.js'
@@ -136,7 +150,7 @@
 				item: null,
 				sharedMode: false,
 				selected: {},
-				routePoints: [],
+				routeStations: [],
 				requiredFields: SHARE_REQUIRED,
 				saving: false,
 				savedSrc: '',
@@ -148,22 +162,10 @@
 			payload() { return buildSharePayload(this.item, this.selected) },
 			display() { return shareDisplay(this.payload) },
 			shareLink() { return buildShareLink(this.payload) },
-			routeSvgSrc() {
-				if (!this.item || !this.payload.route) return ''
-				let pts = projectRoute(this.routePoints, 342, 92, 8)
-				if (pts.length < 2) {
-					pts = [{ x: 22, y: 64 }, { x: 320, y: 28 }]
-				}
-				const poly = pts.map(p => p.x.toFixed(1) + ',' + p.y.toFixed(1)).join(' ')
-				const a = pts[0], b = pts[pts.length - 1]
-				const theme = this.themeColor || '#3B7DD8'
-				const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 342 92" width="342" height="92">' +
-					'<polyline points="' + poly + '" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>' +
-					'<polyline points="' + poly + '" fill="none" stroke="' + theme + '" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' +
-					'<circle cx="' + a.x.toFixed(1) + '" cy="' + a.y.toFixed(1) + '" r="5" fill="' + theme + '" stroke="#ffffff" stroke-width="2"/>' +
-					'<circle cx="' + b.x.toFixed(1) + '" cy="' + b.y.toFixed(1) + '" r="6" fill="#101828"/>' +
-					'</svg>'
-				return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
+
+			lineMapRows() {
+				const list = this.routeStations.length ? this.routeStations : [this.payload.start, this.payload.end].filter(Boolean)
+				return buildLineMapRows(list)
 			}
 		},
 		onLoad(options) {
@@ -200,17 +202,15 @@
 			async loadRoute() {
 				const item = this.item
 				if (!item) return
-				const gps = gpsRoutePoints(item)
-				let mapPts = []
+				let stations = []
 				if (item.train) {
 					try {
 						const res = await getMapLine(String(item.train).trim().toUpperCase())
-						mapPts = extractMapLinePoints(res)
+						stations = extractMapLineStations(res)
 					} catch (e) {}
 				}
-				// 同一趟车既有 GPS 也有官方线路时，取点更多、更平滑的那条
-				const pts = mapPts.length > gps.length ? mapPts : gps
-				if (pts.length > 1) this.routePoints = pts
+				if (stations.length < 2) stations = [item.start, item.end].filter(Boolean)
+				this.routeStations = stations
 			},
 			toggleOption(key) {
 				if (this.sharedMode) return
@@ -228,7 +228,7 @@
 				try {
 					const src = await renderSharePoster({
 						payload: this.payload,
-						routePoints: this.routePoints,
+						stationNames: this.routeStations,
 						themeColor: this.themeColor
 					}, this)
 					this.savedSrc = src
@@ -331,9 +331,22 @@
 	.poster-route-arrow { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--theme); font-size: 17px; min-width: 22px; }
 	.poster-seat { display: inline-flex; margin-top: 9px; padding: 5px 11px; border-radius: 999px; background: var(--theme-fill); }
 	.poster-seat text { font-size: 11px; font-weight: 600; color: var(--theme-strong); }
-	.poster-map { margin-top: 14px; padding: 10px 10px 4px; border-radius: 16px; background: var(--theme-fill); }
-	.poster-map-label { display: block; font-size: 10px; font-weight: 700; color: var(--theme-text); padding-left: 4px; }
-	.poster-route-svg { display: block; width: 100%; margin-top: 2px; }
+	.poster-map { margin-top: 14px; padding: 11px 12px 8px; border-radius: 16px; background: var(--theme-fill); }
+	.line-map-head { display: flex; align-items: center; justify-content: space-between; padding: 0 3px 3px; }
+	.line-map-title { font-size: 10px; font-weight: 700; color: var(--theme-text); }
+	.line-map-count { font-size: 9px; color: var(--theme-text); opacity: .65; }
+	.line-map { display: flex; flex-direction: column; }
+	.line-row { display: flex; min-height: 25px; }
+	.line-rail { width: 18px; display: flex; flex-direction: column; align-items: center; flex-shrink: 0; }
+	.line-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--theme); margin-top: 8px; box-sizing: border-box; flex-shrink: 0; position: relative; z-index: 1; }
+	.line-dot.start { width: 11px; height: 11px; margin-top: 7px; box-shadow: 0 0 0 3px var(--theme-fill), 0 0 0 4px var(--theme-border); }
+	.line-dot.end { background: #101828; }
+	.line-dot.ellipsis { width: 5px; height: 5px; margin-top: 10px; opacity: .45; }
+	.line-seg { flex: 1; width: 2px; min-height: 16px; margin-top: -1px; background: var(--theme); opacity: .35; }
+	.line-body { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0 3px 5px; }
+	.line-name { font-size: 12px; font-weight: 600; color: #1d2939; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.line-name.ellipsis { font-size: 10px; font-weight: 400; color: var(--secondary); }
+	.line-rank { flex-shrink: 0; font-size: 9px; color: var(--secondary); }
 	.poster-meta { display: flex; flex-wrap: wrap; row-gap: 13px; column-gap: 0; margin-top: 15px; }
 	.poster-meta-cell { width: 50%; box-sizing: border-box; padding-right: 8px; display: flex; flex-direction: column; gap: 4px; }
 	.poster-meta-label { font-size: 10px; color: #98a2b3; }

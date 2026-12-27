@@ -25,7 +25,7 @@ export const SHARE_OPTIONS = [
 	{ key: 'mileageKm', label: '里程' },
 	{ key: 'operator', label: '担当' },
 	{ key: 'note', label: '行程笔记' },
-	{ key: 'route', label: '路线轨迹' }
+	{ key: 'route', label: '列车线路图' }
 ]
 
 const OPTIONAL_KEYS = SHARE_OPTIONS.map(o => o.key)
@@ -232,6 +232,29 @@ export function selectionFromPayload(p) {
 	return sel
 }
 
+
+/** 从 getMapLine 响应里取途经站名（按运行顺序） */
+export function extractMapLineStations(res) {
+	const data = res && res.success ? res.data : (res && res.data) || res
+	if (!data || !Array.isArray(data.stations)) return []
+	return data.stations.map(s => (s && typeof s === 'object') ? String(Object.keys(s)[0] || '').trim() : '').filter(Boolean)
+}
+
+/** 列车线路图展示行：≤8 站全列，否则首尾各 2 站 + 中间概要 */
+export function buildLineMapRows(stations) {
+	const list = (stations || []).map(s => String(s || '').trim()).filter(Boolean)
+	const n = list.length
+	const rankOf = (i) => i === 0 ? '始发' : (i === n - 1 ? '终到' : '第' + (i + 1) + '站')
+	if (n <= 8) return list.map((name, i) => ({ name, rank: rankOf(i), index: i, start: i === 0, end: i === n - 1 }))
+	const rows = [
+		{ name: list[0], rank: '始发', index: 0, start: true },
+		{ name: list[1], rank: '第2站', index: 1 },
+		{ name: '… 中间还有 ' + (n - 4) + ' 站 …', rank: '', ellipsis: true },
+		{ name: list[n - 2], rank: '第' + (n - 1) + '站', index: n - 2 },
+		{ name: list[n - 1], rank: '终到', index: n - 1, end: true }
+	]
+	return rows
+}
 
 /** 把经纬度轨迹投影到 width×height 的绘制区域内（保持比例，居中） */
 export function projectRoute(points, width, height, pad = 0) {
