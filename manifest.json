@@ -11,6 +11,16 @@
                 "id" : "ticketCanvas",
                 "width" : "800px",
                 "height" : "535px"
+            },
+            {
+                "id" : "sharePosterCanvas",
+                "width" : "450px",
+                "height" : "820px"
+            },
+            {
+                "id" : "annualPosterCanvas",
+                "width" : "450px",
+                "height" : "780px"
             }
         ],
         "usingComponents" : true,
