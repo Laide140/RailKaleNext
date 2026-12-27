@@ -219,6 +219,14 @@
             }
         },
         {
+            "path": "pages/travel-share/travel-share",
+            "style": {
+                "navigationBarTitleText": "分享行程",
+                "navigationBarBackgroundColor": "#ffffff",
+                "navigationBarTextStyle": "black"
+            }
+        },
+        {
             "path": "pages/partners/partners",
             "style": {
                 "navigationBarTitleText": "合作伙伴"

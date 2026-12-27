@@ -1,0 +1,392 @@
+<template>
+	<view class="share-page" :style="themeStyle">
+		<view v-if="!item" class="empty">
+			<i class="fas fa-share-nodes empty-icon"></i>
+			<text class="empty-title">行程不存在或分享链接已失效</text>
+			<view class="empty-btn" @tap="goHome">回首页</view>
+		</view>
+
+		<template v-else>
+			<view class="shared-banner" v-if="sharedMode">
+				<i class="fas fa-share-nodes"></i>
+				<text>好友分享的行程 · 仅展示对方选择的内容</text>
+			</view>
+
+			<!-- 海报预览（与导出图片同版式） -->
+			<view class="poster">
+				<view class="poster-top">
+					<view class="poster-brand">RAILKALE</view>
+					<text class="poster-tag">行程分享</text>
+				</view>
+
+				<view class="poster-hero">
+					<text class="poster-train">{{ item.train || '—' }}</text>
+					<text class="poster-when" v-if="display.when">{{ display.when }}</text>
+				</view>
+
+				<view class="poster-route">
+					<text class="poster-station from">{{ item.start || '—' }}</text>
+					<view class="poster-route-arrow"><i class="fas fa-arrow-right-long"></i></view>
+					<text class="poster-station to">{{ item.end || '—' }}</text>
+				</view>
+
+				<view class="poster-seat" v-if="display.seatText">
+					<text>{{ display.seatText }}</text>
+				</view>
+
+				<view class="poster-map" v-if="payload.route">
+					<text class="poster-map-label">路线轨迹</text>
+					<image class="poster-route-svg" :src="routeSvgSrc" mode="widthFix" />
+				</view>
+
+				<view class="poster-meta" v-if="display.metaRows.length">
+					<view class="poster-meta-cell" v-for="row in display.metaRows" :key="row.key">
+						<text class="poster-meta-label">{{ row.label }}</text>
+						<text class="poster-meta-value">{{ row.value }}</text>
+					</view>
+				</view>
+
+				<view class="poster-note" v-if="display.note">
+					<text class="poster-note-label">行程笔记</text>
+					<text class="poster-note-text">{{ display.note }}</text>
+				</view>
+
+				<view class="poster-foot">
+					<text class="poster-foot-brand">RailKale · 铁路万花筒</text>
+					<text class="poster-foot-slogan">每一段旅程，都值得记住</text>
+				</view>
+			</view>
+
+			<!-- 分享内容选择（本人模式） -->
+			<view class="select-card" v-if="!sharedMode">
+				<view class="select-head">
+					<view class="select-head-left">
+						<text class="select-title">分享内容</text>
+						<text class="select-sub">勾选后实时预览</text>
+					</view>
+					<view class="safe-note"><i class="fas fa-lock"></i><text>证件号不会分享</text></view>
+				</view>
+
+				<view class="required-row">
+					<view class="req-chip" v-for="r in requiredFields" :key="r.key">
+						<i class="fas fa-lock"></i><text>{{ r.label }}</text>
+					</view>
+				</view>
+				<text class="required-hint">车次、出发站、到达站为必选内容</text>
+
+				<view class="optional-title">可选内容</view>
+				<view class="optional-grid" v-if="options.length">
+					<view
+						class="option-chip"
+						v-for="o in options"
+						:key="o.key"
+						:class="{ on: !!selected[o.key] }"
+						@tap="toggleOption(o.key)"
+					>
+						<view class="option-check"><i class="fas fa-check" v-if="selected[o.key]"></i></view>
+						<text>{{ o.label }}</text>
+					</view>
+				</view>
+				<view class="select-actions">
+					<text class="select-action" @tap="selectAll">全选</text>
+					<text class="select-action" @tap="selectNone">只留必选</text>
+				</view>
+			</view>
+
+			<!-- 好友打开分享链接 -->
+			<view class="shared-actions" v-if="sharedMode">
+				<app-button class="accept-btn" @tap="acceptShare"><i class="fas fa-download"></i><text>收下这份行程</text></app-button>
+				<view class="shared-copy" @tap="copyText"><i class="fas fa-copy"></i><text>复制行程文案</text></view>
+			</view>
+		</template>
+
+		<!-- 底部操作栏 -->
+		<view class="action-bar" v-if="item && !sharedMode">
+			<app-button class="save-btn" :loading="saving" @tap="savePoster">
+				<i class="fas fa-image"></i><text>保存图片</text>
+			</app-button>
+			<view class="copy-btn" @tap="copyLink"><i class="fas fa-link"></i><text>复制链接</text></view>
+			<view class="copy-btn" @tap="copyText"><i class="fas fa-copy"></i><text>复制文案</text></view>
+		</view>
+
+		<!-- #ifndef H5 -->
+		<view class="canvas-holder">
+			<canvas canvas-id="sharePosterCanvas" id="sharePosterCanvas" class="render-canvas" :style="canvasStyle"></canvas>
+		</view>
+		<!-- #endif -->
+
+		<app-toast ref="toast" />
+	</view>
+</template>
+
+<script>
+	import { t as $t } from '@/common/i18n.js'
+	import {
+		SHARE_REQUIRED, availableOptions, defaultSelection, buildSharePayload,
+		buildShareText, buildShareLink, decodeSharePayload, payloadToItem,
+		selectionFromPayload, shareDisplay, projectRoute, extractMapLinePoints, gpsRoutePoints
+	} from '@/common/travel-share.js'
+	import { renderSharePoster, SHARE_POSTER_SIZE } from '@/common/travel-share-poster.js'
+	import { getTravel, addTravel } from '@/common/travel.js'
+	import { getMapLine } from '@/service/api.js'
+
+	export default {
+		data() {
+			return {
+				item: null,
+				sharedMode: false,
+				selected: {},
+				routePoints: [],
+				requiredFields: SHARE_REQUIRED,
+				saving: false,
+				savedSrc: '',
+				canvasStyle: 'width:' + SHARE_POSTER_SIZE.width + 'px;height:' + SHARE_POSTER_SIZE.height + 'px;'
+			}
+		},
+		computed: {
+			options() { return availableOptions(this.item) },
+			payload() { return buildSharePayload(this.item, this.selected) },
+			display() { return shareDisplay(this.payload) },
+			shareLink() { return buildShareLink(this.payload) },
+			routeSvgSrc() {
+				if (!this.item || !this.payload.route) return ''
+				let pts = projectRoute(this.routePoints, 342, 92, 8)
+				if (pts.length < 2) {
+					pts = [{ x: 22, y: 64 }, { x: 320, y: 28 }]
+				}
+				const poly = pts.map(p => p.x.toFixed(1) + ',' + p.y.toFixed(1)).join(' ')
+				const a = pts[0], b = pts[pts.length - 1]
+				const theme = this.themeColor || '#3B7DD8'
+				const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 342 92" width="342" height="92">' +
+					'<polyline points="' + poly + '" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>' +
+					'<polyline points="' + poly + '" fill="none" stroke="' + theme + '" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' +
+					'<circle cx="' + a.x.toFixed(1) + '" cy="' + a.y.toFixed(1) + '" r="5" fill="' + theme + '" stroke="#ffffff" stroke-width="2"/>' +
+					'<circle cx="' + b.x.toFixed(1) + '" cy="' + b.y.toFixed(1) + '" r="6" fill="#101828"/>' +
+					'</svg>'
+				return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
+			}
+		},
+		onLoad(options) {
+			const o = options || {}
+			if (o.id) {
+				const item = getTravel(decodeURIComponent(o.id))
+				if (item) {
+					this.item = item
+					this.sharedMode = false
+					this.selected = defaultSelection(item)
+				}
+			} else if (o.d) {
+				let token = String(o.d || '')
+				try { token = decodeURIComponent(token) } catch (e) {}
+				const p = decodeSharePayload(token)
+				if (p) {
+					this.item = payloadToItem(p)
+					this.sharedMode = true
+					this.selected = selectionFromPayload(p)
+				}
+			}
+			if (this.item) this.loadRoute()
+		},
+		methods: {
+			toast(text, icon) {
+				if (this.$refs.toast) this.$refs.toast.show(text, icon || 'none')
+				else uni.showToast({ title: text, icon: icon || 'none' })
+			},
+			goHome() {
+				const p = getCurrentPages()
+				if (p && p.length > 1) uni.navigateBack({ delta: 1 })
+				else uni.switchTab({ url: '/pages/home/home' })
+			},
+			async loadRoute() {
+				const item = this.item
+				if (!item) return
+				const gps = gpsRoutePoints(item)
+				let mapPts = []
+				if (item.train) {
+					try {
+						const res = await getMapLine(String(item.train).trim().toUpperCase())
+						mapPts = extractMapLinePoints(res)
+					} catch (e) {}
+				}
+				// 同一趟车既有 GPS 也有官方线路时，取点更多、更平滑的那条
+				const pts = mapPts.length > gps.length ? mapPts : gps
+				if (pts.length > 1) this.routePoints = pts
+			},
+			toggleOption(key) {
+				if (this.sharedMode) return
+				this.$set(this.selected, key, !this.selected[key])
+			},
+			selectAll() {
+				this.options.forEach(o => this.$set(this.selected, o.key, true))
+			},
+			selectNone() {
+				this.options.forEach(o => this.$set(this.selected, o.key, false))
+			},
+			async savePoster() {
+				if (this.saving) return
+				this.saving = true
+				try {
+					const src = await renderSharePoster({
+						payload: this.payload,
+						routePoints: this.routePoints,
+						themeColor: this.themeColor
+					}, this)
+					this.savedSrc = src
+					// #ifdef H5
+					try {
+						const a = document.createElement('a')
+						a.href = src
+						a.download = 'RailKale-行程-' + (this.item.train || 'share') + '.jpg'
+						document.body.appendChild(a)
+						a.click()
+						document.body.removeChild(a)
+						this.toast('海报已生成，开始下载')
+					} catch (e) { this.toast('保存失败，请重试') }
+					// #endif
+					// #ifndef H5
+					await new Promise((resolve, reject) => {
+						uni.saveImageToPhotosAlbum({
+							filePath: src,
+							success: resolve,
+							fail: reject
+						})
+					})
+					this.toast('已保存到相册', 'success')
+					// #endif
+				} catch (e) {
+					const msg = (e && (e.errMsg || e.message)) || ''
+					if (msg.indexOf('auth deny') >= 0 || msg.indexOf('authorize') >= 0) this.toast('请允许访问相册后重试')
+					else this.toast('海报生成失败，请重试')
+				} finally {
+					this.saving = false
+				}
+			},
+			copyLink() {
+				uni.setClipboardData({
+					data: this.shareLink,
+					success: () => this.toast('分享链接已复制')
+				})
+			},
+			copyText() {
+				const text = buildShareText(this.payload) + '\n' + this.shareLink
+				uni.setClipboardData({
+					data: text,
+					success: () => this.toast('分享文案已复制')
+				})
+			},
+			acceptShare() {
+				const p = this.payload || {}
+				const saved = addTravel({
+					train: p.train || '', start: p.start || '', end: p.end || '',
+					date: p.date || '', departTime: p.departTime || '', model: p.model || '',
+					seatType: p.seatType || '', carNum: p.carNum || '', seatNum: p.seatNum || '',
+					name: p.name || '', note: p.note || '', price: p.price || '',
+					mileageKm: p.mileageKm || '', companyName: p.operator || ''
+				})
+				if (!saved) { this.toast('保存失败，请重试'); return }
+				uni.showToast({ title: '已收进我的运转分享', icon: 'success' })
+				setTimeout(() => {
+					uni.redirectTo({ url: '/pages/operation-share/operation-share' })
+				}, 500)
+			}
+		}
+	}
+</script>
+
+<style lang="scss">
+	.share-page {
+		min-height: 100vh;
+		background: var(--bg);
+		padding: 14px 14px 112px;
+		box-sizing: border-box;
+	}
+	.empty { display: flex; flex-direction: column; align-items: center; justify-content: center; padding-top: 120px; gap: 12px; }
+	.empty-icon { font-size: 46px; color: var(--secondary); opacity: .45; }
+	.empty-title { font-size: 15px; color: var(--label); }
+	.empty-btn { margin-top: 10px; padding: 10px 26px; border-radius: 14px; background: var(--theme); color: #fff; font-size: 14px; font-weight: 600; }
+
+	.shared-banner {
+		display: flex; align-items: center; gap: 7px; max-width: 460px; margin: 0 auto 10px;
+		padding: 9px 13px; border-radius: 12px; background: var(--theme-fill); color: var(--theme-strong);
+		font-size: 12px; line-height: 1.4;
+	}
+
+	/* ===== 海报预览（与 canvas 同版式） ===== */
+	.poster {
+		max-width: 460px; margin: 0 auto; background: #fff; border-radius: 26px;
+		padding: 18px 17px 14px; box-sizing: border-box;
+		box-shadow: 0 12px 36px rgba(20, 40, 80, .09);
+	}
+	.poster-top { display: flex; align-items: center; justify-content: space-between; }
+	.poster-brand {
+		padding: 5px 12px; border-radius: 999px; background: var(--theme); color: #fff;
+		font-size: 9px; font-weight: 800; letter-spacing: 1.2px;
+	}
+	.poster-tag { font-size: 11px; color: #98a2b3; letter-spacing: 1px; }
+	.poster-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin-top: 22px; }
+	.poster-train { font-size: 42px; line-height: 1; font-weight: 800; color: #101828; letter-spacing: -.5px; }
+	.poster-when { font-size: 11px; color: #667085; padding-bottom: 4px; white-space: nowrap; }
+	.poster-route { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+	.poster-station { font-size: 20px; line-height: 1.2; font-weight: 700; color: #101828; max-width: 44%; }
+	.poster-route-arrow { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--theme); font-size: 17px; min-width: 22px; }
+	.poster-seat { display: inline-flex; margin-top: 9px; padding: 5px 11px; border-radius: 999px; background: var(--theme-fill); }
+	.poster-seat text { font-size: 11px; font-weight: 600; color: var(--theme-strong); }
+	.poster-map { margin-top: 14px; padding: 10px 10px 4px; border-radius: 16px; background: var(--theme-fill); }
+	.poster-map-label { display: block; font-size: 10px; font-weight: 700; color: var(--theme-text); padding-left: 4px; }
+	.poster-route-svg { display: block; width: 100%; margin-top: 2px; }
+	.poster-meta { display: flex; flex-wrap: wrap; row-gap: 13px; column-gap: 0; margin-top: 15px; }
+	.poster-meta-cell { width: 50%; box-sizing: border-box; padding-right: 8px; display: flex; flex-direction: column; gap: 4px; }
+	.poster-meta-label { font-size: 10px; color: #98a2b3; }
+	.poster-meta-value { font-size: 14px; line-height: 1.35; font-weight: 600; color: #1d2939; word-break: break-all; }
+	.poster-note { margin-top: 14px; padding: 9px 12px; border-radius: 13px; background: #fff8ec; display: flex; flex-direction: column; gap: 4px; }
+	.poster-note-label { font-size: 10px; font-weight: 600; color: #b54708; }
+	.poster-note-text { font-size: 12px; line-height: 1.55; color: #5c3d1a; white-space: pre-wrap; word-break: break-word; }
+	.poster-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; padding-top: 11px; border-top: 1px solid #e7ecf3; }
+	.poster-foot-brand { font-size: 10px; font-weight: 600; color: #667085; }
+	.poster-foot-slogan { font-size: 9px; color: #98a2b3; }
+
+	/* ===== 分享内容选择 ===== */
+	.select-card {
+		max-width: 460px; margin: 12px auto 0; background: #fff; border-radius: 20px;
+		padding: 15px 15px 12px; box-sizing: border-box; box-shadow: 0 4px 18px rgba(20, 40, 80, .05);
+	}
+	.select-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+	.select-head-left { display: flex; align-items: baseline; gap: 7px; }
+	.select-title { font-size: 15px; font-weight: 700; color: var(--label); }
+	.select-sub { font-size: 10px; color: var(--secondary); }
+	.safe-note { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: rgba(52, 199, 89, .1); color: #248a3d; font-size: 10px; }
+	.safe-note i { font-size: 8px; }
+	.required-row { display: flex; gap: 7px; margin-top: 12px; }
+	.req-chip { display: inline-flex; align-items: center; gap: 5px; padding: 6px 11px; border-radius: 9px; border: 1px solid var(--theme-border); background: var(--theme-fill); color: var(--theme-strong); font-size: 12px; font-weight: 600; }
+	.req-chip i { font-size: 8px; opacity: .7; }
+	.required-hint { display: block; margin-top: 6px; font-size: 10px; color: var(--secondary); }
+	.optional-title { margin-top: 14px; font-size: 11px; font-weight: 600; color: var(--secondary); }
+	.optional-grid { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+	.option-chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 11px 7px 8px; border-radius: 10px; border: 1px solid #e6eaf1; background: #f8fafd; color: #667085; font-size: 12px; transition: all .15s; }
+	.option-check { width: 15px; height: 15px; border-radius: 5px; border: 1.5px solid #c6cedb; background: #fff; display: flex; align-items: center; justify-content: center; box-sizing: border-box; }
+	.option-check i { font-size: 8px; color: #fff; }
+	.option-chip.on { border-color: var(--theme); background: var(--theme-fill); color: var(--theme-strong); font-weight: 600; }
+	.option-chip.on .option-check { border-color: var(--theme); background: var(--theme); }
+	.select-actions { display: flex; justify-content: flex-end; gap: 16px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #f0f2f6; }
+	.select-action { font-size: 12px; color: var(--theme-text); }
+
+	/* ===== 底部按钮 ===== */
+	.action-bar {
+		position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+		display: flex; align-items: center; gap: 8px;
+		padding: 9px 14px calc(9px + env(safe-area-inset-bottom));
+		background: rgba(255, 255, 255, .94); border-top: 1px solid rgba(60, 60, 67, .07);
+		backdrop-filter: blur(12px);
+	}
+	.save-btn { flex: 1.35; height: 44px; border-radius: 13px; background: var(--theme); color: #fff; font-size: 14px; font-weight: 700; gap: 6px; }
+	.save-btn i { font-size: 13px; }
+	.copy-btn { flex: 1; height: 44px; border-radius: 13px; display: flex; align-items: center; justify-content: center; gap: 5px; background: #f2f5fa; color: var(--label); font-size: 12px; font-weight: 600; }
+	.copy-btn i { font-size: 11px; color: var(--theme-text); }
+	.shared-actions { max-width: 460px; margin: 12px auto 0; display: flex; align-items: center; gap: 10px; }
+	.accept-btn { flex: 1.2; height: 44px; border-radius: 13px; background: var(--theme); color: #fff; font-size: 14px; font-weight: 700; gap: 6px; }
+	.shared-copy { flex: 1; height: 44px; border-radius: 13px; display: flex; align-items: center; justify-content: center; gap: 5px; background: #fff; color: var(--label); font-size: 12px; }
+
+	/* 离屏画布（App 端导出用） */
+	.canvas-holder { position: fixed; left: 0; top: 0; width: 0; height: 0; overflow: hidden; opacity: 0; pointer-events: none; z-index: -1; }
+	.render-canvas { position: absolute; left: 0; top: 0; }
+</style>

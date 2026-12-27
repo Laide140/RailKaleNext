@@ -862,26 +862,11 @@
 					url: `/pages/travel-ticket/travel-ticket?travelId=${encodeURIComponent(item.id)}`
 				})
 			},
-			/** 分享：把 .travel 内容存到本机 */
+			/** 分享：进入行程分享页，选择要分享的内容后生成图片/链接 */
 			async shareTravel(item) {
-				if (!item) return
-				const content = travelFileContent(item)
-				const name = `${item.train || 'travel'}_${shortDate(item.date).replace('.', '')}.travel`
-
-				// #ifdef APP-PLUS
-				const ok = await this.saveFileApp(name, content)
-				if (!ok) this.toast($t('msg.saveFailed'))
-				return
-				// #endif
-
-				// #ifdef H5
-				this.downloadH5(name, content)
-				return
-				// #endif
-
-				uni.setClipboardData({
-					data: content,
-					success: () => this.toast($t('msg.travelCopied'))
+				if (!item || !item.id) return
+				uni.navigateTo({
+					url: `/pages/travel-share/travel-share?id=${encodeURIComponent(item.id)}`
 				})
 			},
 			// App 端写文件后用系统对话框选择保存位置
