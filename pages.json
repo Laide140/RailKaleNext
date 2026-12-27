@@ -259,6 +259,14 @@
             }
         },
         {
+            "path": "pages/annual-report/annual-report",
+            "style": {
+                "navigationBarTitleText": "2026 年度报告",
+                "navigationStyle": "custom",
+                "backgroundColor": "#0b1220"
+            }
+        },
+        {
             "path": "pages/ask-tietie/ask-tietie",
             "style": {
                 "navigationStyle": "custom",

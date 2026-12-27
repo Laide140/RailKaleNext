@@ -1,7 +1,13 @@
 <template>
 	<view class="page" :style="themeStyle">
+		<!-- 年度报告入口进入：固定 2026 年 -->
+		<view class="annual-fixed-head" v-if="fixedYear">
+			<text class="annual-fixed-kicker">RAILKALE · 年度乘车报告</text>
+			<text class="annual-fixed-year">{{ fixedYear }}</text>
+			<text class="annual-fixed-sub">每一段出发，都算数</text>
+		</view>
 		<!-- 时间段选择 -->
-		<view class="report-filter">
+		<view class="report-filter" v-if="!fixedYear">
 			<view class="mode-tabs">
 				<view class="mode-tab" :class="{ active: mode === 'year' }" @tap="setMode('year')">{{ $t('travel.reportYear') }}</view>
 				<view class="mode-tab" :class="{ active: mode === 'month' }" @tap="setMode('month')">{{ $t('travel.reportMonth') }}</view>
@@ -92,7 +98,8 @@
 				endDate: `${y}-12-31`,
 				travels: [],
 				stationMap: {},
-				loading: true
+				loading: true,
+				fixedYear: ''
 			}
 		},
 		computed: {
@@ -122,7 +129,17 @@
 				return Object.keys(c).map((name) => ({ name, count: c[name] })).sort((a, b) => b.count - a.count).slice(0, 5)
 			}
 		},
-		onLoad() { this.load() },
+		onLoad(options) {
+			const y = options && options.year ? String(options.year) : ''
+			if (/^\d{4}$/.test(y)) {
+				this.fixedYear = y
+				this.mode = 'year'
+				this.startDate = y + '-01-01'
+				this.endDate = y + '-12-31'
+				try { uni.setNavigationBarTitle({ title: y + ' 年度乘车报告' }) } catch (e) {}
+			}
+			this.load()
+		},
 		methods: {
 			async load() {
 				this.loading = true
@@ -188,6 +205,20 @@
 
 <style lang="scss">
 	.page { min-height: 100vh; background: var(--bg); padding: 16px; box-sizing: border-box; }
+
+	.annual-fixed-head {
+		position: relative; overflow: hidden; margin-bottom: 14px; padding: 18px 18px 16px;
+		border-radius: 18px; color: #fff;
+		background: linear-gradient(135deg, #0b1220 0%, #17233d 65%, #2a3b5c 100%);
+		box-shadow: 0 10px 26px rgba(11, 18, 32, .22);
+	}
+	.annual-fixed-head::after {
+		content: ''; position: absolute; right: -26px; top: -34px; width: 130px; height: 130px;
+		border-radius: 50%; background: radial-gradient(circle, rgba(246,200,95,.34), transparent 68%);
+	}
+	.annual-fixed-kicker { display: block; font-size: 10px; letter-spacing: 1.6px; color: #f6c85f; font-weight: 600; }
+	.annual-fixed-year { display: block; margin-top: 6px; font-size: 46px; line-height: 1; font-weight: 800; color: #f6c85f; letter-spacing: 1px; }
+	.annual-fixed-sub { display: block; margin-top: 8px; font-size: 12px; color: rgba(255,255,255,.66); }
 
 	.report-filter { background: var(--card); border-radius: var(--radius); padding: 14px; margin-bottom: 14px; }
 	.mode-tabs { display: flex; gap: 8px; margin-bottom: 12px; }

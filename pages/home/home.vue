@@ -55,6 +55,17 @@
 
 		<!-- 点空白处收起候选 -->
 		<view class="suggest-mask" v-if="showSuggest && suggestions.length" @tap="hideSuggest"></view>
+
+		<!-- 2026 年度报告入口：仅在 12-31 23:30~23:59（权威时间）挂在首页 -->
+		<view class="annual-entry" v-if="annualEntryVisible" @tap="goAnnualReport">
+			<view class="annual-entry-glow"></view>
+			<view class="annual-entry-left">
+				<text class="annual-entry-kicker">RAILKALE · 2026</text>
+				<text class="annual-entry-title">我的 2026 年度乘车报告</text>
+				<text class="annual-entry-sub">这一年坐过的车，都值得被记住</text>
+			</view>
+			<view class="annual-entry-arrow"><i class="fas fa-arrow-right-long"></i></view>
+		</view>
 		<!-- 模式一：分区卡片（2.0：仅图标 + 标题，无副标题/功能列表） -->
 		<template v-if="homeLayout === 'card'">
 			<view
@@ -142,6 +153,8 @@
 	import pkg from '@/package.json'
 	import AppForceUpdate from '@/components/app-force-update/app-force-update.vue'
 	import { tietieLineartSvg } from '@/common/tietie-lineart.js'
+	import { getAuthoritativeNow, getAnnualTimeState } from '@/common/authoritative-time.js'
+	import { isAnnualSplashSeen, markAnnualSplashSeen } from '@/common/annual-report.js'
 
 	export default {
 		components: { AppForceUpdate },
@@ -153,7 +166,9 @@
 				suggestions: [],
 				showSuggest: false,
 				searchTimer: null,
-				searchSeq: 0
+				searchSeq: 0,
+				annualEntryVisible: false,
+				annualBusy: false
 			}
 		},
 		computed: {
@@ -165,8 +180,32 @@
 				return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
 			}
 		},
+		onShow() {
+			this.checkAnnualReport()
+		},
 		methods: {
 			noop() {},
+			/** 权威时间判断年度报告入口 / 元旦开屏（只弹一次） */
+			async checkAnnualReport() {
+				if (this.annualBusy) return
+				this.annualBusy = true
+				try {
+					const now = await getAuthoritativeNow()
+					const st = getAnnualTimeState(now.ms)
+					this.annualEntryVisible = !!st.entry
+					if (st.splash && !isAnnualSplashSeen()) {
+						markAnnualSplashSeen()
+						uni.navigateTo({ url: '/pages/annual-report/annual-report?mode=splash' })
+					}
+				} catch (e) {
+					this.annualEntryVisible = false
+				} finally {
+					this.annualBusy = false
+				}
+			},
+			goAnnualReport() {
+				uni.navigateTo({ url: '/pages/trip-report/trip-report?year=2026' })
+			},
 			goAskTietie() {
 				uni.navigateTo({ url: '/pages/ask-tietie/ask-tietie' })
 			},
@@ -571,4 +610,24 @@
 	}
 
 	/* ===== Footer ===== */
+
+	/* ===== 2026 年度报告入口 ===== */
+	.annual-entry {
+		position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px;
+		margin: 0 16px 14px; padding: 16px 16px 15px; border-radius: 18px;
+		background: linear-gradient(125deg, #0b1220 0%, #17233d 62%, #2a3b5c 100%);
+		box-shadow: 0 10px 26px rgba(11, 18, 32, .22);
+	}
+	.annual-entry-glow {
+		position: absolute; right: -34px; top: -44px; width: 140px; height: 140px; border-radius: 50%;
+		background: radial-gradient(circle, rgba(246,200,95,.4), transparent 68%); pointer-events: none;
+	}
+	.annual-entry-left { flex: 1; min-width: 0; position: relative; z-index: 1; display: flex; flex-direction: column; }
+	.annual-entry-kicker { font-size: 9px; letter-spacing: 1.8px; color: #f6c85f; font-weight: 600; }
+	.annual-entry-title { margin-top: 5px; font-size: 18px; line-height: 1.3; font-weight: 700; color: #fff; letter-spacing: .2px; }
+	.annual-entry-sub { margin-top: 5px; font-size: 11px; color: rgba(255,255,255,.6); }
+	.annual-entry-arrow {
+		position: relative; z-index: 1; flex-shrink: 0; width: 38px; height: 38px; border-radius: 50%;
+		background: #f6c85f; color: #0b1220; display: flex; align-items: center; justify-content: center; font-size: 14px;
+	}
 </style>

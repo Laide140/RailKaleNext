@@ -285,9 +285,10 @@ export async function renderSharePoster(opts, vm) {
 		try { ctx.draw(true, finish) } catch (e) { finish() }
 	})
 	return await new Promise((resolve, reject) => {
+		// 与纪念车票一致：App 端导出按逻辑尺寸，不能把 dest 放大到画布之外
 		uni.canvasToTempFilePath({
 			canvasId: 'sharePosterCanvas', fileType: 'jpg', quality: 0.92,
-			x: 0, y: 0, width: W, height: H, destWidth: W * 2, destHeight: H * 2,
+			x: 0, y: 0, width: W, height: H, destWidth: W, destHeight: H,
 			success: (r) => resolve(r.tempFilePath),
 			fail: (err) => reject(new Error(err.errMsg || '导出图片失败'))
 		}, useVm)

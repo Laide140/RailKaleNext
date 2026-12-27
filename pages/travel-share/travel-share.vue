@@ -124,6 +124,7 @@
 		<!-- #endif -->
 
 		<app-toast ref="toast" />
+		<app-modal ref="modal" />
 	</view>
 </template>
 
@@ -135,6 +136,7 @@
 		selectionFromPayload, shareDisplay, extractMapLineStations
 	} from '@/common/travel-share.js'
 	import { renderSharePoster, SHARE_POSTER_SIZE } from '@/common/travel-share-poster.js'
+	import { saveImageUniversal } from '@/common/image-save.js'
 	import { getTravel, addTravel } from '@/common/travel.js'
 	import { getMapLine, getAmapStaticMap } from '@/service/api.js'
 
@@ -149,7 +151,10 @@
 				routeLoaded: false,
 				requiredFields: SHARE_REQUIRED,
 				saving: false,
-				savedSrc: '',
+				posterSrc: '',
+				posterKey: '',
+				posterBusy: false,
+				posterSeq: 0,
 				canvasStyle: 'width:' + SHARE_POSTER_SIZE.width + 'px;height:' + SHARE_POSTER_SIZE.height + 'px;'
 			}
 		},
@@ -158,6 +163,10 @@
 			payload() { return buildSharePayload(this.item, this.selected) },
 			display() { return shareDisplay(this.payload) },
 			shareLink() { return buildShareLink(this.payload) },
+			posterWantedKey() { return this.shareLink + '|' + (this.payload.route ? this.mapUrl : '') + '|' + this.themeColor },
+		},
+		watch: {
+			posterWantedKey() { this.schedulePoster() }
 		},
 		onLoad(options) {
 			const o = options || {}
@@ -179,6 +188,10 @@
 				}
 			}
 			if (this.item) this.loadRoute()
+		},
+		onUnload() {
+			if (this._posterTimer) clearTimeout(this._posterTimer)
+			this._posterSeq++
 		},
 		methods: {
 			toast(text, icon) {
@@ -240,9 +253,17 @@
 			selectNone() {
 				this.options.forEach(o => this.$set(this.selected, o.key, false))
 			},
-			async savePoster() {
-				if (this.saving) return
-				this.saving = true
+			schedulePoster() {
+				if (this._posterTimer) clearTimeout(this._posterTimer)
+				// 提前生成，点「保存图片」时可直接同步触发下载/存相册
+				this._posterTimer = setTimeout(() => { this.preparePoster().catch(() => {}) }, 320)
+			},
+			/** 生成（或复用）当前勾选内容对应的海报。H5 返回 dataURL，App 返回临时路径 */
+			async preparePoster(force) {
+				const key = this.posterWantedKey
+				if (!force && this.posterSrc && this.posterKey === key) return this.posterSrc
+				const seq = ++this.posterSeq
+				this.posterBusy = true
 				try {
 					const src = await renderSharePoster({
 						payload: this.payload,
@@ -250,32 +271,35 @@
 						mapUrl: this.payload.route ? this.mapUrl : '',
 						themeColor: this.themeColor
 					}, this)
-					this.savedSrc = src
-					// #ifdef H5
-					try {
-						const a = document.createElement('a')
-						a.href = src
-						a.download = 'RailKale-行程-' + (this.item.train || 'share') + '.jpg'
-						document.body.appendChild(a)
-						a.click()
-						document.body.removeChild(a)
-						this.toast('海报已生成，开始下载')
-					} catch (e) { this.toast('保存失败，请重试') }
-					// #endif
-					// #ifndef H5
-					await new Promise((resolve, reject) => {
-						uni.saveImageToPhotosAlbum({
-							filePath: src,
-							success: resolve,
-							fail: reject
-						})
-					})
-					this.toast('已保存到相册', 'success')
-					// #endif
+					if (seq !== this.posterSeq) return ''
+					this.posterSrc = src
+					this.posterKey = key
+					return src
 				} catch (e) {
-					const msg = (e && (e.errMsg || e.message)) || ''
-					if (msg.indexOf('auth deny') >= 0 || msg.indexOf('authorize') >= 0) this.toast('请允许访问相册后重试')
-					else this.toast('海报生成失败，请重试')
+					return ''
+				} finally {
+					if (seq === this.posterSeq) this.posterBusy = false
+				}
+			},
+			async savePoster() {
+				if (this.saving) return
+				this.saving = true
+				try {
+					let src = this.posterSrc
+					if (!src || this.posterKey !== this.posterWantedKey || this.posterBusy) {
+						clearTimeout(this._posterTimer)
+						src = await this.preparePoster(true)
+					}
+					if (!src) throw new Error('poster not ready')
+					await saveImageUniversal({
+						vm: this,
+						src,
+						filename: 'RailKale-Trip-' + (this.item.train || 'share') + '.jpg',
+						toast: (text, icon) => this.toast(text, icon || 'none')
+					})
+				} catch (e) {
+					const msg = String((e && (e.errMsg || e.message)) || '')
+					if (msg.indexOf('poster not ready') >= 0) this.toast('海报生成失败，请重试')
 				} finally {
 					this.saving = false
 				}
