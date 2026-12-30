@@ -806,7 +806,7 @@ export function wgs84ToGcj02(points) {
 
 /**
  * 算路器 —— 任意两站之间的最短走行线路（CRTrainRoute）
- * GET /api/v3/stationRoute?from={站名或电报码}&to={...}&km={可选目标里程}
+ * GET /api/v3/stationRoute?from={站名或电报码}&to={...}&same_line=1&km={可选目标里程}
  *
  * 响应要点：
  *   distance.meters / kilometers  走行距离
@@ -827,6 +827,7 @@ export function getStationRoute(from, to, km, ver) {
 	let url = 'https://next.laide.net.cn/api/v3/stationRoute'
 		+ '?from=' + encodeURIComponent(from)
 		+ '&to=' + encodeURIComponent(to)
+		+ '&same_line=1'
 	if (km) url += '&km=' + encodeURIComponent(km)
 	if (ver) url += '&ver=' + encodeURIComponent(ver)
 	return new Promise((resolve) => {
@@ -862,23 +863,24 @@ export function getStationRoute(from, to, km, ver) {
 
 /**
  * 算路候选模式：返回多个候选方案（all=1）
- * GET /api/v3/stationRoute?from=…&to=…&all=1
+ * GET /api/v3/stationRoute?from=…&to=…&same_line=1&all=1
  */
 export function getStationRouteAll(from, to) {
 	const url = 'https://next.laide.net.cn/api/v3/stationRoute?from=' + encodeURIComponent(from)
-		+ '&to=' + encodeURIComponent(to) + '&all=1'
+		+ '&to=' + encodeURIComponent(to) + '&same_line=1' + '&all=1'
 	return requestStationRouteUrl(url)
 }
 
 /**
  * 多途径站算路
- * GET /api/v3/stationRoute?stations=广州南,长沙南,武汉,北京西
+ * GET /api/v3/stationRoute?stations=广州南,长沙南,武汉,北京西&same_line=1
  * @param {string[]} stations 按顺序的途径站名
  */
 export function getStationRouteMulti(stations, all) {
 	const names = (stations || []).map(s => String(s || '').trim()).filter(Boolean)
 	if (names.length < 2) return Promise.resolve(null)
 	let url = 'https://next.laide.net.cn/api/v3/stationRoute?stations=' + encodeURIComponent(names.join(','))
+		+ '&same_line=1'
 	if (all) url += '&all=1'
 	return requestStationRouteUrl(url)
 }
